@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "pbas/**"]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   versions:
@@ -79,6 +82,8 @@ jobs:
 
       - name: It must compile
         run: python -m compileall -q custom_components/airprint
+      - name: PBAS state and translations
+        run: python tests/test_pbas_status.py
 
       - uses: home-assistant/actions/hassfest@master
 

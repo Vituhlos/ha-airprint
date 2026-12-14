@@ -139,3 +139,10 @@ Upstream main: `a04294269f2f6c1196e3d62f079034da44c14042`
 - `b6626d4` ci: lowercase the release image name
 - `d5af908` build: build the add-on locally; version 1.12.2
 - `728beb6` fix: restore the published image with the correct ghcr.io path; version 1.12.3
+
+## Initial merge analysis
+A three-way dry run of PBAS develop with Gyang91 main identified eight conflicting paths: CI, development instructions, add-on configuration, monitor, integration constants, coordinator, manifest and sensor. Do not resolve these wholesale with ours/theirs.
+Gyang91 vs current upstream has four conflicting paths: add-on configuration, constants, coordinator and manifest.
+The candidate branch pbas/eval/gyang91 pins Gyang91 1.16.0 for review. The PBAS baseline branch remains separate.
+The empty-location fix in Gyang91 depends on its new match.sh format; port the matching layer as a coherent unit, not an isolated patch.
+The recovered local printer override includes installation-specific IP addresses. It is intentionally excluded from tracked source and needs generalization.
