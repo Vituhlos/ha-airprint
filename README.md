@@ -363,8 +363,8 @@ driver_overrides:
 
 These are illustrative values, not a working printer configuration.
 The driver must already be installed. Invalid overrides do not fall back
-to a different model. The printer's status is still derived from its
-original identity; direct URI availability improvements are pending.
+to a different model. The monitor now reads the effective queue URI for its
+reachability checks, without changing its stored identity.
 On AMD64, user-supplied i386 Debian vendor drivers can be installed when
 their required dependencies are available. No proprietary Brother driver
 is bundled, and ARM64 does not emulate i386.

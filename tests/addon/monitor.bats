@@ -11,7 +11,7 @@ setup() {
 	OID_PAGES=.1.3.6.1.2.1.43.10.2.1.4.1.1
 	# shellcheck source=../../airprint/match.sh
 	. "${ADDON}/match.sh"
-	load_functions "${ADDON}/monitor.sh" snmp_status error_reasons host_of advertised job_counts printer_state supervisor_get
+	load_functions "${ADDON}/monitor.sh" snmp_status error_reasons host_of advertised job_counts printer_state supervisor_get direct_reachable snmp_answered
 	declare -gA SNMP_SEEN=()
 	fake_bin
 }
@@ -65,7 +65,7 @@ EOF2
 # a subshell: SNMP_SEEN must carry over to the next scan.
 scan_once() {
 	local answered=false
-	[ -n "$(snmp_value "$(snmp_status 10.0.0.5)" "${OID_UPTIME}")" ] && answered=true
+	snmp_answered "$(snmp_status 10.0.0.5)" && answered=true
 	printer_state "$1" "$2" "${answered}"
 }
 
@@ -116,15 +116,35 @@ EOF2
 	[ "$(advertised dnssd://Hp "")" = false ]
 }
 
-@test "printer_state: an IP printer without SNMP is Online, no Problem" {
-	fake snmpget <<'EOF2'
+@test "printer_state: a direct IP printer needs positive reachability evidence" {
+	printer_state socket://10.0.0.5 false false false
+	[ "${ONLINE} ${PROBLEM}" = "false false" ]
+	printer_state socket://10.0.0.5 false false true
+	[ "${ONLINE} ${PROBLEM}" = "true false" ]
+	printer_state socket://10.0.0.5 false false false
+	[ "${ONLINE} ${PROBLEM}" = "false false" ]
+	[ "$(advertised socket://10.0.0.5 10.0.0.5)" = false ]
+}
+
+@test "direct reachability uses read-only IPP and ICMP, not raw port" {
+	fake timeout <<'EOF2'
 #!/bin/bash
-exit 1
+echo "$*" >> "${BATS_TEST_TMPDIR}/probe"
+[[ "$2" = ping ]]
 EOF2
-	scan_once socket://10.0.0.5 "$(advertised socket://10.0.0.5 10.0.0.5)"
-	[ "${ONLINE} ${PROBLEM}" = "true false" ]
-	scan_once socket://10.0.0.5 "$(advertised socket://10.0.0.5 10.0.0.5)"
-	[ "${ONLINE} ${PROBLEM}" = "true false" ]
+	direct_reachable socket://10.0.0.5:9100 10.0.0.5
+	grep -q 'python3 /ipp-probe.py check ipp://10.0.0.5/ipp/print' "${BATS_TEST_TMPDIR}/probe"
+	grep -q 'ping -n' "${BATS_TEST_TMPDIR}/probe"
+	! grep -q 9100 "${BATS_TEST_TMPDIR}/probe"
+	! direct_reachable ipp://10.0.0.5:631/custom 10.0.0.5
+	[ "$(host_of 'ipp://10.0.0.5:631/custom' '[]')" = 10.0.0.5 ]
+}
+
+@test "SNMP uptime must be numeric, including zero" {
+	snmp_answered "${OID_UPTIME} 0"
+	snmp_answered "${OID_UPTIME} 12345"
+	! snmp_answered "${OID_UPTIME} No Such Object"
+	! snmp_answered ""
 }
 
 @test "printer_state: an IP printer that stops answering SNMP is Offline, not a Problem" {

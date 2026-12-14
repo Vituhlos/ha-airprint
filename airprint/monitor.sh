@@ -42,6 +42,7 @@ SLUG=""
 # Last address seen per device. A sleeping printer sometimes misses an mDNS
 # browse; it still answers SNMP at its last address, so it stays Online.
 declare -A KNOWN_HOSTS=()
+declare -A QUEUE_URIS=()
 
 # Devices that answered SNMP since the add-on started. Only for these is
 # silence evidence of a problem: a printer without SNMP never answers at all.
@@ -59,7 +60,7 @@ supervisor_get() {
 # All status objects in one request. -On prints "OID value" per line, so an
 # object the printer lacks is just missing (SNMPv1 retries without it).
 snmp_status() {
-	snmpget -v1 -c public -t 2 -r 0 -Oqn "$1" \
+	snmpget -v1 -c public -t 2 -r 0 -Oqnt "$1" \
 		"${OID_UPTIME}" "${OID_SUPPLY}" "${OID_CAPACITY}" "${OID_LEVEL}" "${OID_PAGES}" 2>/dev/null
 }
 
@@ -103,25 +104,45 @@ job_counts() {
 		jq -Rn '[inputs | split("\t") | {(.[0]): (.[1] | tonumber)}] | add // {}'
 }
 
-# The printer's address. discover.sh already resolved every dnssd printer, so
-# only a socket:// printer (entered as an IP) is parsed here.
+# Resolve discovered identity or direct IPv4/hostname transport.
 host_of() {
 	local device=$1 found=$2
 	case "${device}" in
 	dnssd://*)
 		printf '%s' "${found}" | jq -r --arg d "${device}" '.[] | select(.device == $d) | .address' | head -1
 		;;
-	socket://*) socket_host "${device}" ;;
+	socket://*|lpd://*|ipp://*|ipps://*)
+		local authority=${device#*://}
+		authority=${authority%%/*}
+		[[ "$authority" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]] && printf '%s' "${authority%%:*}"
+		;;
 	esac
 }
 
-# advertised DEVICE HOST -> true if the printer is known to be on the network.
-# A Bonjour printer is when discovery found it (HOST is set). A printer added by
-# IP has no advert: until it answers SNMP nothing says it is off, but once it
-# has, silence means it was switched off, not that it is stuck.
+# Direct transports require positive reachability evidence. Never open
+# raw port 9100 or the LPD port for a diagnostic check.
+direct_reachable() {
+	local uri=$1 host=$2
+	[ -n "$host" ] || return 1
+	case "$uri" in
+	ipp://*|ipps://*) timeout 5 python3 /ipp-probe.py check "$uri" >/dev/null 2>&1 ;;
+	socket://*|lpd://*)
+		timeout 5 python3 /ipp-probe.py check "ipp://$host/ipp/print" >/dev/null 2>&1 ||
+			timeout 3 ping -n -c 1 -W 1 -- "$host" >/dev/null 2>&1
+		;;
+	*) return 1 ;;
+	esac
+}
+
+snmp_answered() {
+	local uptime
+	uptime=$(snmp_value "$1" "${OID_UPTIME}")
+	[[ "$uptime" =~ ^[0-9]+$ ]]
+}
+
 advertised() {
 	case "$1" in
-	socket://*) [ -z "${SNMP_SEEN["$1"]:-}" ] && echo true || echo false ;;
+	socket://*|lpd://*|ipp://*|ipps://*) echo false ;;
 	*) [ -n "$2" ] && echo true || echo false ;;
 	esac
 }
@@ -129,9 +150,12 @@ advertised() {
 # printer_state DEVICE ADVERTISED ANSWERED -> sets ONLINE and PROBLEM.
 # ANSWERED is true when SNMP sysUpTime answered this scan.
 printer_state() {
-	local device=$1 advertised=$2 answered=$3
+	local device=$1 advertised=$2 answered=$3 reachable=${4:-false}
 	if [ "${answered}" = "true" ]; then
 		SNMP_SEEN["${device}"]=1
+		ONLINE=true
+		PROBLEM=false
+	elif [ "${reachable}" = "true" ]; then
 		ONLINE=true
 		PROBLEM=false
 	elif [ "${advertised}" = "true" ] && [ -n "${SNMP_SEEN["${device}"]:-}" ]; then
@@ -151,7 +175,7 @@ printer_state() {
 
 scan() {
 	local found configured="" jobs_by_queue
-	local QUEUE DEVICE LABEL LOCATION DRIVER MATCH URI HOST ADVERTISED SNMP ANSWERED ONLINE PROBLEM JOBS MODEL
+	local QUEUE DEVICE LABEL LOCATION DRIVER MATCH URI HOST ADVERTISED SNMP ANSWERED REACHABLE TRANSPORT ONLINE PROBLEM JOBS MODEL
 	local TONER SUPPLY SUPPLIES PAGES REASONS LEVEL CAPACITY COUNT ROW SERVICE
 
 	found=$(/discover.sh)
@@ -175,6 +199,7 @@ scan() {
 			elif /queue.sh "${QUEUE}" "${URI}" "${LABEL}" "${LOCATION}" "${MATCH}"; then
 				echo "[airprint] ${LABEL}: driver ${MATCH} -> queue created (${URI})"
 				DRIVER=${MATCH}
+				QUEUE_URIS["${QUEUE}"]=${URI}
 			else
 				log_once "noqueue_${QUEUE}" "${LABEL}: could not create the print queue - will keep trying"
 			fi
@@ -182,8 +207,16 @@ scan() {
 
 		row "${QUEUE}" "${DEVICE}" "${LABEL}" "${LOCATION}" "${DRIVER}" >> "${QUEUES}.next"
 
-		HOST=$(host_of "${DEVICE}" "${found}")
-		ADVERTISED=$(advertised "${DEVICE}" "${HOST}")
+		# The monitor can restart independently of CUPS. Recover the actual
+		# queue URI from the local scheduler rather than losing overrides.
+		if [ -n "$DRIVER" ] && [ -z "${QUEUE_URIS["$QUEUE"]:-}" ]; then
+			QUEUE_URIS["$QUEUE"]=$(LC_ALL=C lpstat -v "$QUEUE" 2>/dev/null | sed -n 's/^device for [^:]*: //p' | head -1)
+		fi
+		TRANSPORT=${QUEUE_URIS["${QUEUE}"]:-${DEVICE}}
+		HOST=$(host_of "${TRANSPORT}" "${found}")
+		# A discovery-derived encoded Bonjour URI may differ from its identity.
+		if [[ "$TRANSPORT" == dnssd://* ]]; then HOST=$(host_of "$DEVICE" "$found"); fi
+		ADVERTISED=$(advertised "${TRANSPORT}" "${HOST}")
 		if [ -n "${HOST}" ]; then
 			KNOWN_HOSTS["${DEVICE}"]=${HOST}
 		else
@@ -194,12 +227,14 @@ scan() {
 		[ -n "${HOST}" ] && SNMP=$(snmp_status "${HOST}")
 
 		ANSWERED=false
-		[ -n "$(snmp_value "${SNMP}" "${OID_UPTIME}")" ] && ANSWERED=true
-		printer_state "${DEVICE}" "${ADVERTISED}" "${ANSWERED}"
-		[ "${ONLINE}" = "true" ] || HOST=""
+		snmp_answered "$SNMP" && ANSWERED=true
+		REACHABLE=false
+		if [ "$ANSWERED" = false ] && direct_reachable "$TRANSPORT" "$HOST"; then REACHABLE=true; fi
+		printer_state "${DEVICE}" "${ADVERTISED}" "${ANSWERED}" "${REACHABLE}"
 
 		JOBS=$(printf '%s' "${jobs_by_queue}" | jq --arg q "${QUEUE}" '.[$q] // 0')
 		MODEL=$(printf '%s' "${found}" | jq -r --arg d "${DEVICE}" '.[] | select(.device == $d) | .name' | head -1)
+		[ -n "$MODEL" ] || MODEL=$(printf '%s' "$found" | jq -r --arg h "$HOST" '.[] | select(.address == $h) | .name' | head -1)
 
 		TONER=null
 		SUPPLY=""
@@ -223,7 +258,7 @@ scan() {
 		fi
 
 		if [ "${ONLINE}" = "true" ] && [ -n "${HOST}" ]; then
-			SUPPLIES=$(timeout 10 python3 /supplies.py "${HOST}" "${MODEL:-${DEVICE}}" "${ANSWERED}" 2>/dev/null) || SUPPLIES="[]"
+			SUPPLIES=$(timeout 10 python3 /supplies.py "${HOST}" "${MODEL:-${LABEL}}" "${ANSWERED}" 2>/dev/null) || SUPPLIES="[]"
 			printf '%s' "${SUPPLIES}" | jq -e 'type == "array"' >/dev/null 2>&1 || SUPPLIES="[]"
 			# Preserve the legacy toner sensor when the Brother fallback has a value.
 			if [ "${TONER}" = null ]; then

@@ -185,3 +185,16 @@ explicit socket/IPP/IPPS/LPD transport mapping keyed by existing device
 identity. Invalid/ambiguous overrides fail closed rather than silently
 matching another driver. The option is available in app configuration;
 an HA integration editor and full IPP availability probing remain pending.
+
+## Direct transport monitoring
+Adapted bbc8282 301f76a read-only IPP probing, validating the response
+content type, request ID, status and printer-state attribute. Direct
+transports no longer assume a configured IP means online. Positive SNMP,
+IPP or (for socket/LPD) ICMP evidence is required; an unreachable or
+nonresponding host is reported offline. Raw print ports are not probed.
+Recover the effective queue URI after an independent monitor restart;
+keep the original integration identity. TLS verification remains enabled.
+Devices that reject all these probes may appear offline even if able to
+print; ICMP reachability does not prove a working print service.
+Actual printer migration, IPv6 transport handling, and driverless
+capability selection remain separate work.
