@@ -225,6 +225,10 @@ scan() {
 		if [ "${ONLINE}" = "true" ] && [ -n "${HOST}" ]; then
 			SUPPLIES=$(timeout 10 python3 /supplies.py "${HOST}" "${MODEL:-${DEVICE}}" "${ANSWERED}" 2>/dev/null) || SUPPLIES="[]"
 			printf '%s' "${SUPPLIES}" | jq -e 'type == "array"' >/dev/null 2>&1 || SUPPLIES="[]"
+			# Preserve the legacy toner sensor when the Brother fallback has a value.
+			if [ "${TONER}" = null ]; then
+				TONER=$(printf '%s' "${SUPPLIES}" | jq -c '[.[] | select(.source == "brother_private_snmp") | .level][0] // null')
+			fi
 		fi
 
 		PRINTERS=$(printf '%s' "${PRINTERS}" | jq -c \

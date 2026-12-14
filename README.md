@@ -347,3 +347,24 @@ Desktop clients *do* fetch the icon image, and the add-on serves one automatical
 ## Licence
 
 [MIT](LICENSE). Vendor drivers are downloaded from the vendor and covered by their own licences; none are redistributed here.
+
+### PBAS advanced driver overrides (development candidate)
+For a printer whose automatic driver or destination is incorrect, the app's
+optional `driver_overrides` list maps an existing device identifier to an
+exact CUPS model ID from `lpinfo -m` and an explicit print URI. This does
+not change the Home Assistant device identity or queue name.
+
+```yaml
+driver_overrides:
+  - device: 'dnssd://Example\032Printer._pdl-datastream._tcp.local/'
+    ppd: example.ppd
+    uri: socket://192.0.2.10:9100
+```
+
+These are illustrative values, not a working printer configuration.
+The driver must already be installed. Invalid overrides do not fall back
+to a different model. The printer's status is still derived from its
+original identity; direct URI availability improvements are pending.
+On AMD64, user-supplied i386 Debian vendor drivers can be installed when
+their required dependencies are available. No proprietary Brother driver
+is bundled, and ARM64 does not emulate i386.

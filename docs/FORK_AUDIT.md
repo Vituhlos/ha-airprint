@@ -171,3 +171,17 @@ locks the account before rotating credentials, and requires encrypted access
 to the configuration endpoint. Diagnostic logging defaults to warn.
 Administrative changes use CUPS authentication, not an unauthenticated custom
 HTTP control endpoint. Added local unit tests and isolated CI smoke tests.
+
+## Legacy drivers and explicit transport
+Adapted t75f7mj74n-hash commits 22fede3 and e250418: AMD64 enables i386
+runtime support; archive packages are classified by Debian package metadata,
+not filename, and incompatible architectures are skipped. No proprietary
+Brother packages copied. Brother private SNMP toner is used only for a
+Brother model with one unambiguous black toner row whose level is unknown;
+physical Brother validation remains pending. Escaped Bonjour URI handling
+is already present in the Gyang91 foundation.
+Adapted bbc8282 301f76a manual-driver concept into exact installed PPD and
+explicit socket/IPP/IPPS/LPD transport mapping keyed by existing device
+identity. Invalid/ambiguous overrides fail closed rather than silently
+matching another driver. The option is available in app configuration;
+an HA integration editor and full IPP availability probing remain pending.

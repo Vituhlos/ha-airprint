@@ -15,3 +15,6 @@ configuration:
   log_level:
     name: CUPS log level
     description: Warn is the default. Info or debug may expose document metadata in local logs; enable only for troubleshooting.
+  driver_overrides:
+    name: Manual driver overrides
+    description: Optional advanced overrides. Use the existing device identifier, exact installed CUPS PPD ID, and explicit socket, IPP, IPPS or LPD URI. An invalid override will not silently choose another driver.

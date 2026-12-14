@@ -64,6 +64,37 @@ def parse_canon(raw):
     return [result[key] for key in ("black", "color") if key in result and key not in duplicates]
 
 
+BROTHER_OID = "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0"
+
+
+def parse_brother_toner(raw):
+    """Brother maintenance records, from t75f7mj74n-hash e250418 (MIT)."""
+    text = re.sub(r'[\s"]', "", raw)
+    if not text or not re.fullmatch(r"[0-9a-fA-F]+", text) or len(text) % 2:
+        return None
+    data = bytes.fromhex(text)
+    for offset in range(0, len(data), 7):
+        record = data[offset:offset + 7]
+        if record[0] == 255:
+            break
+        if len(record) != 7:
+            return None
+        if record[0] == 0x6f:
+            amount = int.from_bytes(record[3:7], "big")
+            return amount // 100 if amount <= 10000 else None
+    return None
+
+
+def brother_toner(address):
+    try:
+        response = subprocess.run(
+            ["snmpget", "-v1", "-c", "public", "-t", "1", "-r", "0", "-Oqvx", address, BROTHER_OID],
+            capture_output=True, text=True, timeout=3, check=False)
+        return parse_brother_toner(response.stdout[:MAX_BODY]) if response.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+
+
 def collect(host, model, snmp_ok):
     # Numeric IPv4 only: never follow redirects or arbitrary URLs from a printer.
     try:
@@ -91,7 +122,16 @@ def collect(host, model, snmp_ok):
         response = subprocess.run(
             ["snmpwalk", "-v1", "-c", "public", "-t", "1", "-r", "0", "-Onq", address, OID],
             capture_output=True, text=True, timeout=5, check=False)
-        return parse_snmp(response.stdout[:MAX_BODY])
+        supplies = parse_snmp(response.stdout[:MAX_BODY])
+        if "brother" in model.lower():
+            # Only replace an unambiguous black toner row with unknown level.
+            black = [item for item in supplies if item["type"] == "toner"
+                     and "black" in item["name"].lower()]
+            if len(black) == 1 and black[0]["level"] is None:
+                value = brother_toner(address)
+                if value is not None:
+                    black[0].update(level=value, source="brother_private_snmp")
+        return supplies
     except (OSError, subprocess.SubprocessError, UnicodeError):
         return []
 

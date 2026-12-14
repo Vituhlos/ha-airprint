@@ -14,6 +14,10 @@ echo "$*" >> "${BATS_TEST_TMPDIR}/curl"
 while [ $# -gt 1 ]; do [ "$1" = "-o" ] && { echo data > "$2"; }; shift; done
 EOF2
 	# Nothing is installed in these tests.
+	fake dpkg-deb <<'EOF2'
+#!/bin/bash
+echo amd64
+EOF2
 	fake dpkg <<'EOF2'
 #!/bin/bash
 echo amd64
@@ -122,4 +126,28 @@ printer_with_sha256() {
 	run bash "${ADDON}/drivers.sh"
 	[[ "${output}" == *"canon.ppd does not match the SHA-256 set for it"* ]]
 	[ ! -e "${AIRPRINT_TEST_DRIVERS}/canon.ppd" ]
+}
+
+@test "legacy i386 packages are allowed only on enabled amd64" {
+	load_functions "${ADDON}/drivers.sh" can_install_arch
+	fake dpkg <<'EOF2'
+#!/bin/bash
+[ "$1" = --print-foreign-architectures ] && echo i386
+EOF2
+	can_install_arch amd64 i386
+	can_install_arch amd64 amd64
+	can_install_arch arm64 arm64
+	can_install_arch arm64 all
+	! can_install_arch arm64 i386
+	! can_install_arch amd64 arm64
+	! can_install_arch amd64 ""
+}
+
+@test "foreign architecture must be enabled" {
+	load_functions "${ADDON}/drivers.sh" can_install_arch
+	fake dpkg <<'EOF2'
+#!/bin/bash
+exit 0
+EOF2
+	! can_install_arch amd64 i386
 }

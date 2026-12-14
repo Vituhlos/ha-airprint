@@ -31,6 +31,13 @@ class SupplyTests(unittest.TestCase):
             self.assertIsNone(supplies.percent(level,cap))
         self.assertEqual(supplies.percent(0,100),0)
 
+    def test_brother_toner(self):
+        self.assertEqual(supplies.parse_brother_toner("6F 00 00 00 00 19 00"), 64)
+        self.assertEqual(supplies.parse_brother_toner("01 00 00 00 00 00 00 6F 00 00 00 00 27 10"), 100)
+        self.assertEqual(supplies.parse_brother_toner("6F 00 00 00 00 00 00"), 0)
+        for raw in ("No Such Object", "6F", "6F 00 00 00 00 27 11", "FF 00 00 00 00 00 00 6F 00 00 00 00 19 00"):
+            self.assertIsNone(supplies.parse_brother_toner(raw))
+
     def test_invalid_host(self):
         self.assertEqual(supplies.collect("http://example.com","MG3000",True),[])
 

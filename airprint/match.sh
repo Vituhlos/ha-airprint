@@ -132,8 +132,39 @@ ip_match() {
 
 DRIVERLESS_CACHE=/config/driverless
 
+# Explicit PPD and transport for an existing device identity. Unlike matching
+# by display name, an override must match one installed CUPS model exactly.
+# The separate top-level options list survives HA's printer-list updates.
+MANUAL_OPTIONS=/data/options.json
+
+manual_match() {
+	local device=$1 config ppd uri
+	[ -r "${MANUAL_OPTIONS}" ] || return 1
+	config=$(jq -c --arg d "$device" '[.driver_overrides // [] | .[] | select(.device == $d)]' "${MANUAL_OPTIONS}") || return 1
+	[ "$config" != '[]' ] || return 1
+	if [ "$(printf '%s' "$config" | jq 'length')" != 1 ]; then
+		row "" "$device"
+		return 0
+	fi
+	ppd=$(printf '%s' "$config" | jq -r '.[0].ppd // ""')
+	uri=$(printf '%s' "$config" | jq -r '.[0].uri // ""')
+	# Disallow flags, whitespace, credentials and arbitrary CUPS backends.
+	if [[ ! "$ppd" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:/%+-]*$ ]] ||
+		[[ ! "$uri" =~ ^(socket|ipp|ipps|lpd)://[A-Za-z0-9][A-Za-z0-9.:-]*(/[^[:space:]@#]*)?$ ]] ||
+		! lpinfo -m 2>/dev/null | awk -v model="$ppd" '$1 == model { found=1 } END { exit !found }'; then
+		row "" "$device"
+		return 0
+	fi
+	row "$ppd" "$uri"
+}
+
 match() {
 	local found=$1 device=$2 queue=$3 line driver uri
+
+	if line=$(manual_match "$device"); then
+		printf '%s\n' "$line"
+		return 0
+	fi
 
 	case "${device}" in
 	socket://*) line=$(ip_match "${device}") ;;

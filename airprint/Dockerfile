@@ -16,8 +16,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG APT_REFRESH=""
 RUN echo "apt refresh: ${APT_REFRESH:-none}" \
  && echo "cups cupsys/backend multiselect lpd, socket, usb, dnssd" | debconf-set-selections \
+ && if [ "$(dpkg --print-architecture)" = amd64 ]; then dpkg --add-architecture i386; fi \
  && apt-get update \
  && apt-get upgrade -y \
+ && if [ "$(dpkg --print-architecture)" = amd64 ]; then apt-get install -y --no-install-recommends libc6:i386; fi \
  && apt-get install -y --no-install-recommends \
       avahi-daemon \
       avahi-utils \
@@ -28,6 +30,7 @@ RUN echo "apt refresh: ${APT_REFRESH:-none}" \
       cups-filters \
       curl \
       dbus \
+      ghostscript \
       jq \
       python3 \
       snmp \

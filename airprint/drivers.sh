@@ -84,7 +84,29 @@ done < "${DOWNLOADED}"
 
 printf '%s' "${WANTED}" > "${DOWNLOADED}"
 
+# Inspect actual package metadata rather than relying on vendor filenames.
+can_install_arch() {
+	local native=$1 package=$2
+	case "$package" in
+	all) return 0 ;;
+	"") return 1 ;;
+	esac
+	[ "$native" = "$package" ] && return 0
+	[ "$native" = amd64 ] && [ "$package" = i386 ] &&
+		dpkg --print-foreign-architectures | grep -qxF i386
+}
+
 install_deb() {
+	local arch native
+	arch=$(dpkg-deb -f "$1" Architecture 2>/dev/null) || {
+		echo "[airprint] ignoring invalid Debian package ${1##*/}"
+		return 0
+	}
+	native=$(dpkg --print-architecture)
+	if ! can_install_arch "$native" "$arch"; then
+		echo "[airprint] skipping ${1##*/}: unsupported architecture $arch on $native"
+		return 0
+	fi
 	echo "[airprint] installing ${1##*/}"
 	dpkg -i "$1" >/dev/null 2>&1 || {
 		echo "[airprint] ${1##*/} needs extra packages, fetching them"
@@ -98,21 +120,20 @@ shopt -s nullglob
 for archive in "${DRIVERS}"/*.tar.gz "${DRIVERS}"/*.tgz; do
 	name=${archive##*/}
 	stamp="${WORK}/${name}.extracted"
-	[ -f "${stamp}" ] && continue
+	if [ ! -f "${stamp}" ]; then
+		echo "[airprint] unpacking ${name}"
+		rm -rf "${WORK}/${name}.d"
+		mkdir -p "${WORK}/${name}.d"
+		tar xzf "${archive}" -C "${WORK}/${name}.d" 2>/dev/null || {
+			echo "[airprint] could not unpack ${name}"
+			continue
+		}
+		touch "${stamp}"
+	fi
 
-	echo "[airprint] unpacking ${name}"
-	rm -rf "${WORK}/${name}.d"
-	mkdir -p "${WORK}/${name}.d"
-	tar xzf "${archive}" -C "${WORK}/${name}.d" 2>/dev/null || {
-		echo "[airprint] could not unpack ${name}"
-		continue
-	}
-	touch "${stamp}"
-
-	arch=$(dpkg --print-architecture)
 	while read -r deb; do
 		install_deb "${deb}"
-	done < <(find "${WORK}/${name}.d" -name "*_${arch}.deb" | sort)
+	done < <(find "${WORK}/${name}.d" -name "*.deb" | sort)
 done
 
 for package in "${DRIVERS}"/*.deb; do

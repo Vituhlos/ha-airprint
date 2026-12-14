@@ -7,6 +7,7 @@ setup() {
 	# shellcheck source=../../airprint/match.sh
 	. "${ADDON}/match.sh"
 	DRIVERLESS_CACHE="${BATS_TEST_TMPDIR}/driverless"
+	MANUAL_OPTIONS="${BATS_TEST_TMPDIR}/manual.json"
 	MATCHES="${BATS_TEST_TMPDIR}/matches"
 	CALLS="${BATS_TEST_TMPDIR}/calls"
 	export CALLS
@@ -190,4 +191,33 @@ EOF2
 	IFS="${SEP}" read -r driver uri < <(match "[]" "dnssd://A._pdl-datastream._tcp.local/" "Q")
 	[ "${driver}" = "everywhere" ]
 	[ "${uri}" = "dnssd://A._ipp._tcp.local/" ]
+}
+
+@test "explicit installed PPD and transport preserve device identity" {
+	MANUAL_OPTIONS="${BATS_TEST_TMPDIR}/manual.json"
+	jq -n --arg d 'dnssd://Canon\032MG3000._pdl-datastream._tcp.local/' '{driver_overrides:[{device:$d,ppd:"canonmg3000.ppd",uri:"socket://192.0.2.10:9100"}]}' > "$MANUAL_OPTIONS"
+	fake lpinfo <<'EOF2'
+#!/bin/bash
+echo 'canonmg3000.ppd Canon MG3000'
+EOF2
+	IFS="${SEP}" read -r driver uri < <(match '[]' 'dnssd://Canon\032MG3000._pdl-datastream._tcp.local/' Q)
+	[ "$driver" = canonmg3000.ppd ]
+	[ "$uri" = socket://192.0.2.10:9100 ]
+}
+
+@test "unavailable manual driver never falls back to another driver" {
+	MANUAL_OPTIONS="${BATS_TEST_TMPDIR}/manual.json"
+	echo '{"driver_overrides":[{"device":"socket://192.0.2.10","ppd":"missing.ppd","uri":"socket://192.0.2.10"}]}' > "$MANUAL_OPTIONS"
+	IFS="${SEP}" read -r driver uri < <(match '[]' 'socket://192.0.2.10' Q)
+	[ -z "$driver" ]
+	[ "$uri" = socket://192.0.2.10 ]
+}
+
+@test "manual override rejects unsupported backend and credential URI" {
+	MANUAL_OPTIONS="${BATS_TEST_TMPDIR}/manual.json"
+	for uri in 'file:///tmp/test' 'ipp://user:pass@192.0.2.10/ipp/print'; do
+		jq -n --arg uri "$uri" '{driver_overrides:[{device:"socket://192.0.2.10",ppd:"valid.ppd",uri:$uri}]}' > "$MANUAL_OPTIONS"
+		IFS="${SEP}" read -r driver ignored < <(match '[]' 'socket://192.0.2.10' Q)
+		[ -z "$driver" ]
+	done
 }
