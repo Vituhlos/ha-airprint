@@ -153,3 +153,12 @@ Retain PBAS polling and enum states, use the newer runtime_data integration API,
 The candidate deliberately excludes Gyang91 automated merge/release/pruning workflows. CI is adopted for testing only.
 SNMP sentinel values are rejected and error bitfields are validated before decoding.
 No installation-specific overrides or private configuration are tracked. The live HA version is unchanged.
+
+## Supply diagnostics adaptation
+Swegu commit da8eb38c inspired the multi-supply table parser and dynamic HA
+entities. PBAS preserves the legacy toner field, separates both Printer MIB
+indexes, retains unknown values as null, and adds a bounded MG3000 Remote UI
+read-only adapter. The live MG3000 query worked in a separate test process.
+Swegu's unauthenticated POST control endpoints are not imported. Design an
+authenticated control mechanism before adding print/cancel/refresh buttons.
+No live HA configuration was changed.

@@ -102,3 +102,36 @@ async def test_health_and_status(hass, aioclient_mock, status, addon):
     assert hass.states.get("binary_sensor.hp_laser_health").attributes["reason"] == "Out of paper"
     assert hass.states.get("sensor.hp_laser_status").state == "out_of_paper"
     assert hass.states.get("sensor.hp_laser_queue").state == "2"
+
+
+async def test_supply_entities_discovered_late(hass, feed, addon, status):
+    entry = entry_with_printer()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = entry.runtime_data
+    device = PRINTER["device"]
+    printer = dict(status["printers"][0])
+    printer["supplies"] = [
+        {"id": "canon_black", "name": "Black ink", "level": 60,
+         "type": "ink_cartridge", "source": "canon_http"},
+        {"id": "canon_color", "name": "Color ink", "level": 100,
+         "type": "ink_cartridge", "source": "canon_http"},
+    ]
+    coordinator.async_set_updated_data({device: printer})
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    ids = {e.unique_id.rsplit("_supply_", 1)[-1]: e.entity_id
+           for e in registry.entities.values() if "_supply_" in e.unique_id}
+    assert set(ids) == {"canon_black", "canon_color"}
+    assert hass.states.get(ids["canon_black"]).state == "60"
+    assert hass.states.get(ids["canon_color"]).state == "100"
+
+    coordinator.async_set_updated_data({device: dict(printer, online=False, supplies=[])})
+    await hass.async_block_till_done()
+    assert hass.states.get(ids["canon_black"]).state == "unavailable"
+    coordinator.async_set_updated_data({device: printer})
+    await hass.async_block_till_done()
+    assert hass.states.get(ids["canon_black"]).state == "60"
+    assert len([e for e in registry.entities.values() if "_supply_" in e.unique_id]) == 2

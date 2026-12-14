@@ -18,6 +18,12 @@
           "paper_low": "Málo papíru",
           "ink_low": "Málo inkoustu"
         }
+      },
+      "canon_black": {
+        "name": "Černý inkoust"
+      },
+      "canon_color": {
+        "name": "Barevný inkoust"
       }
     }
   }

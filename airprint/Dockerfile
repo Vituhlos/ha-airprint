@@ -57,6 +57,7 @@ COPY drivers.sh /drivers.sh
 COPY discover.sh /discover.sh
 COPY queue.sh /queue.sh
 COPY match.sh /match.sh
+COPY supplies.py /supplies.py
 RUN chmod +x /run.sh /monitor.sh /drivers.sh /discover.sh /queue.sh
 
 CMD ["/run.sh"]

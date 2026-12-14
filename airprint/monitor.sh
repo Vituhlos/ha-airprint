@@ -152,7 +152,7 @@ printer_state() {
 scan() {
 	local found configured="" jobs_by_queue
 	local QUEUE DEVICE LABEL LOCATION DRIVER MATCH URI HOST ADVERTISED SNMP ANSWERED ONLINE PROBLEM JOBS MODEL
-	local TONER SUPPLY PAGES REASONS LEVEL CAPACITY COUNT ROW SERVICE
+	local TONER SUPPLY SUPPLIES PAGES REASONS LEVEL CAPACITY COUNT ROW SERVICE
 
 	found=$(/discover.sh)
 	jobs_by_queue=$(job_counts)
@@ -203,6 +203,7 @@ scan() {
 
 		TONER=null
 		SUPPLY=""
+		SUPPLIES="[]"
 		PAGES=null
 		REASONS="[]"
 
@@ -221,12 +222,17 @@ scan() {
 			[ -n "${REASONS}" ] || REASONS="[]"
 		fi
 
+		if [ "${ONLINE}" = "true" ] && [ -n "${HOST}" ]; then
+			SUPPLIES=$(timeout 10 python3 /supplies.py "${HOST}" "${MODEL:-${DEVICE}}" "${ANSWERED}" 2>/dev/null) || SUPPLIES="[]"
+			printf '%s' "${SUPPLIES}" | jq -e 'type == "array"' >/dev/null 2>&1 || SUPPLIES="[]"
+		fi
+
 		PRINTERS=$(printf '%s' "${PRINTERS}" | jq -c \
 			--arg id "${QUEUE}" --arg device "${DEVICE}" --arg name "${LABEL}" --arg host "${HOST}" \
 			--arg model "${MODEL}" --arg supply "${SUPPLY}" --arg driver "${DRIVER}" \
 			--argjson online "${ONLINE}" --argjson problem "${PROBLEM}" --argjson jobs "${JOBS}" \
-			--argjson toner "${TONER}" --argjson pages "${PAGES}" --argjson reasons "${REASONS}" \
-			'. + [{id:$id, device:$device, name:$name, model:$model, driver:$driver, host:$host, online:$online, problem:$problem, jobs:$jobs, toner:$toner, supply:$supply, pages:$pages, reasons:$reasons}]')
+			--argjson toner "${TONER}" --argjson supplies "${SUPPLIES}" --argjson pages "${PAGES}" --argjson reasons "${REASONS}" \
+			'. + [{id:$id, device:$device, name:$name, model:$model, driver:$driver, host:$host, online:$online, problem:$problem, jobs:$jobs, toner:$toner, supply:$supply, supplies:$supplies, pages:$pages, reasons:$reasons}]')
 	done < "${QUEUES}"
 
 	mv "${QUEUES}.next" "${QUEUES}"

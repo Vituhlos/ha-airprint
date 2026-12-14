@@ -150,6 +150,14 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "problem": {
+        "name": "Health"
+      }
+    },
     "sensor": {
       "status": {
         "name": "Status",
@@ -168,6 +176,21 @@
           "paper_low": "Paper low",
           "ink_low": "Ink low"
         }
+      },
+      "jobs": {
+        "name": "Queue"
+      },
+      "toner": {
+        "name": "Toner"
+      },
+      "pages": {
+        "name": "Printed"
+      },
+      "canon_black": {
+        "name": "Black ink"
+      },
+      "canon_color": {
+        "name": "Color ink"
       }
     }
   }
