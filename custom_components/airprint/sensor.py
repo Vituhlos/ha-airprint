@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
 )
@@ -31,8 +32,45 @@ async def async_setup_entry(
         )
 
 
+_STATUS_REASONS = {
+    "Paper jam": "paper_jam",
+    "Out of paper": "out_of_paper",
+    "Out of toner": "out_of_ink",
+    "Door open": "door_open",
+    "Offline": "device_reports_offline",
+    "Needs attention": "needs_attention",
+    "Paper low": "paper_low",
+    "Toner low": "ink_low",
+}
+_STATUS_OPTIONS = [
+    "no_driver", "offline", "ready", "printing", "not_accepting_jobs",
+    "needs_attention", "paper_jam", "out_of_paper", "out_of_ink", "door_open",
+    "device_reports_offline", "paper_low", "ink_low",
+]
+
+
+def _printer_status(printer: dict) -> str:
+    if not printer.get("driver"):
+        return "no_driver"
+    if not printer.get("online"):
+        return "offline"
+    reasons = printer.get("reasons") or []
+    for reason, state in _STATUS_REASONS.items():
+        if reason in reasons:
+            return state
+    if reasons:
+        return "needs_attention"
+    if printer.get("problem"):
+        return "not_accepting_jobs"
+    if printer.get("jobs"):
+        return "printing"
+    return "ready"
+
+
 class AirPrintStatus(AirPrintEntity, SensorEntity):
-    _attr_name = "Status"
+    _attr_translation_key = "printer_status"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = _STATUS_OPTIONS
     _attr_icon = "mdi:printer-check"
 
     def __init__(self, coordinator, printer: dict) -> None:
@@ -40,25 +78,11 @@ class AirPrintStatus(AirPrintEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        printer = self.printer
+        return _printer_status(self.printer)
 
-        if not printer.get("driver"):
-            return "No driver"
-
-        if not printer.get("online"):
-            return "Offline"
-
-        reasons = printer.get("reasons") or []
-        if reasons:
-            return ", ".join(reasons)
-
-        if printer.get("problem"):
-            return "Not accepting jobs"
-
-        if printer.get("jobs"):
-            return "Printing"
-
-        return "Ready"
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"reasons": list(self.printer.get("reasons") or [])}
 
 
 class AirPrintJobs(AirPrintEntity, SensorEntity):

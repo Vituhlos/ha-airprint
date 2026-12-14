@@ -1,0 +1,24 @@
+{
+  "entity": {
+    "sensor": {
+      "printer_status": {
+        "name": "Stav tiskárny",
+        "state": {
+          "no_driver": "Chybí ovladač",
+          "offline": "Nedostupná",
+          "ready": "Připravena",
+          "printing": "Tiskne",
+          "not_accepting_jobs": "Nepřijímá úlohy",
+          "needs_attention": "Vyžaduje pozornost",
+          "paper_jam": "Zaseknutý papír",
+          "out_of_paper": "Došel papír",
+          "out_of_ink": "Došel inkoust",
+          "door_open": "Otevřený kryt",
+          "device_reports_offline": "Tiskárna hlásí nedostupnost",
+          "paper_low": "Málo papíru",
+          "ink_low": "Málo inkoustu"
+        }
+      }
+    }
+  }
+}

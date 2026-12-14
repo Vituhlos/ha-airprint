@@ -108,5 +108,27 @@
       "title": "{name} needs a driver",
       "description": "Home Assistant has no driver for **{name}**, so it cannot print.\n\nMost printers are matched automatically. Yours needs a driver from its manufacturer: add it to the **Drivers** option of the AirPrint add-on, then restart the add-on."
     }
+  },
+  "entity": {
+    "sensor": {
+      "printer_status": {
+        "name": "Status",
+        "state": {
+          "no_driver": "No driver",
+          "offline": "Offline",
+          "ready": "Ready",
+          "printing": "Printing",
+          "not_accepting_jobs": "Not accepting jobs",
+          "needs_attention": "Needs attention",
+          "paper_jam": "Paper jam",
+          "out_of_paper": "Out of paper",
+          "out_of_ink": "Out of ink",
+          "door_open": "Cover open",
+          "device_reports_offline": "Printer reports offline",
+          "paper_low": "Paper low",
+          "ink_low": "Ink low"
+        }
+      }
+    }
   }
 }
