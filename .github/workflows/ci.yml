@@ -13,7 +13,7 @@ jobs:
     name: Versions agree
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - run: |
           addon=$(yq -r '.version' airprint/config.yaml)
@@ -22,7 +22,7 @@ jobs:
           echo "add-on=${addon} integration=${integration}"
 
           if [ "${addon}" != "${integration}" ]; then
-            echo "::error::The add-on and the integration are on different versions. Use scripts/version.sh."
+            echo "::error::The add-on and the integration are on different versions. release-please bumps both; do not edit them by hand."
             exit 1
           fi
 
@@ -30,18 +30,19 @@ jobs:
     name: Scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: They must parse
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck bats
+
+      - name: They must parse and pass shellcheck
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          for script in airprint/*.sh scripts/*.sh tests/*.sh; do
+          for script in airprint/*.sh scripts/*.sh; do
             bash -n "${script}"
-            shellcheck -S warning "${script}" || true
           done
+          shellcheck -S warning airprint/*.sh scripts/*.sh
 
-      - name: The resolver must work
-        run: bash tests/test_resolve.sh
+      - name: Tests
+        run: bats -r tests
 
   addon:
     name: Add-on (${{ matrix.arch }})
@@ -57,33 +58,49 @@ jobs:
             platform: linux/arm64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: The image must build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: airprint
           platforms: ${{ matrix.platform }}
           push: false
+          load: true
+          tags: airprint:test
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      # The snmp backend's discovery opens 9100 and wakes printers (CLAUDE.md).
+      - name: No snmp backend, and cupsd accepts the configuration
+        run: |
+          docker run --rm --entrypoint sh airprint:test -c '
+            if [ -e /usr/lib/cups/backend/snmp ]; then
+              echo "::error::the CUPS snmp backend is in the image"; exit 1
+            fi
+            cupsd -t -c /usr/share/airprint/cupsd.conf -s /etc/cups/cups-files.conf'
 
   integration:
     name: Integration
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: It must compile
         run: python -m compileall -q custom_components/airprint
       - name: PBAS state and translations
         run: python tests/test_pbas_status.py
+
+      - name: Tests
+        run: |
+          pip install -q -r requirements_test.txt
+          pytest
 
       - uses: home-assistant/actions/hassfest@master
 

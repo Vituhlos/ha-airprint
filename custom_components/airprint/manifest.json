@@ -1,18 +1,24 @@
 {
   "domain": "airprint",
+  "name": "AirPrint",
   "after_dependencies": [
     "hassio"
   ],
-  "name": "AirPrint",
+  "categories": [
+    "computers_network.printers"
+  ],
   "codeowners": [
-    "@aaronfagan"
+    "@Vituhlos"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/aaronfagan/ha-airprint",
+  "connectivity": [
+    "network"
+  ],
+  "documentation": "https://github.com/Vituhlos/ha-airprint",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/aaronfagan/ha-airprint/issues",
+  "issue_tracker": "https://github.com/Vituhlos/ha-airprint/issues",
   "requirements": [],
-  "version": "1.12.1",
+  "version": "1.16.0",
   "zeroconf": [
     "_airprint-status._tcp.local."
   ]

@@ -1,36 +1,79 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-OPTIONS=/data/options.json
-DRIVERS=/share/airprint/drivers
-WORK=/tmp/airprint-drivers
+# Overridable for the tests only.
+OPTIONS=${AIRPRINT_TEST_OPTIONS:-/data/options.json}
+DRIVERS=${AIRPRINT_TEST_DRIVERS:-/share/airprint/drivers}
+WORK=${AIRPRINT_TEST_WORK:-/tmp/airprint-drivers}
 DOWNLOADED="${DRIVERS}/.downloaded"
 
 mkdir -p "${DRIVERS}" "${WORK}"
 touch "${DOWNLOADED}"
 
+# Fields between jq and read: never tabs, an empty SHA-256 would collapse.
+SEP=$'\x1f'
+
+# matches FILE SHA256 -> true when no SHA-256 is set, or the file has it.
+matches() {
+	[ -z "$2" ] && return 0
+	[ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]
+}
+
 WANTED=""
 
-while read -r url; do
+while IFS="${SEP}" read -r url sha256; do
 	[ -n "${url}" ] || continue
 
-	name="${url##*/}"
-	name="${name%%\?*}"
+	path="${url%%[?#]*}"
+	name="${path##*/}"
+
+	# The file is named after the link, so the link must end in a file name.
+	# Nothing starting with "." either: that would hide it (or overwrite
+	# .downloaded). The integration's form checks this too.
+	case "${name}" in
+	"" | .*)
+		echo "[airprint] ignoring driver link ${url}: it must end in the driver's file name"
+		continue
+		;;
+	esac
+
 	file="${DRIVERS}/${name}"
 	WANTED="${WANTED}${name}"$'\n'
 
 	if [ -f "${file}" ]; then
-		continue
+		matches "${file}" "${sha256}" && continue
+		# Downloaded before the SHA-256 was set or changed: fetch it again.
+		echo "[airprint] ${name} does not match its SHA-256, downloading it again"
+		rm -f "${file}" "${WORK}/${name}.extracted"
 	fi
 
+	# Installed as root, so an https link must not be redirected to http.
+	# Plain http links still work (saved before the form required https).
+	redirect=(--proto-redir "=https")
+	case "${url}" in
+	http://*)
+		echo "[airprint] warning: ${name} is downloaded over plain http; change the printer's Driver file URL to an https link"
+		redirect=()
+		;;
+	esac
+
 	echo "[airprint] downloading driver ${name}"
-	if ! curl -fsSL -o "${file}.part" "${url}"; then
+	if ! curl -fsSL "${redirect[@]}" -o "${file}.part" "${url}"; then
 		echo "[airprint] could not download ${url}"
 		rm -f "${file}.part"
 		continue
 	fi
+	if ! matches "${file}.part" "${sha256}"; then
+		echo "[airprint] ${name} does not match the SHA-256 set for it; not installed"
+		rm -f "${file}.part"
+		continue
+	fi
 	mv "${file}.part" "${file}"
-done < <(jq -r '[(.printers // [])[].driver] | map(select(. != null and . != "")) | unique | .[]' "${OPTIONS}")
+done < <(jq -r --arg sep "${SEP}" '
+	[(.printers // [])[] | select((.driver // "") != "")]
+	| group_by(.driver)
+	| map(.[0].driver + $sep + ([.[].driver_sha256 // "" | select(. != "")] | first // ""))
+	| .[]' "${OPTIONS}")
 
 while read -r stale; do
 	[ -n "${stale}" ] || continue

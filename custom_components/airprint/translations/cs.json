@@ -1,7 +1,7 @@
 {
   "entity": {
     "sensor": {
-      "printer_status": {
+      "status": {
         "name": "Stav tiskárny",
         "state": {
           "no_driver": "Chybí ovladač",

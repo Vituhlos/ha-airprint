@@ -1,0 +1,4 @@
+# LF everywhere, also in a Windows checkout: the add-on's scripts run in a
+# Linux container, and scripts/dev.sh ships the working tree as it is.
+* text=auto eol=lf
+*.png binary

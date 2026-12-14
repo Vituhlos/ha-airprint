@@ -146,3 +146,10 @@ Gyang91 vs current upstream has four conflicting paths: add-on configuration, co
 The candidate branch pbas/eval/gyang91 pins Gyang91 1.16.0 for review. The PBAS baseline branch remains separate.
 The empty-location fix in Gyang91 depends on its new match.sh format; port the matching layer as a coherent unit, not an isolated patch.
 The recovered local printer override includes installation-specific IP addresses. It is intentionally excluded from tracked source and needs generalization.
+
+## Candidate integration
+Gyang91 1.16.0 merged into an isolated topic branch with ancestry preserved.
+Retain PBAS polling and enum states, use the newer runtime_data integration API, and preserve the original status entity key and icon mapping.
+The candidate deliberately excludes Gyang91 automated merge/release/pruning workflows. CI is adopted for testing only.
+SNMP sentinel values are rejected and error bitfields are validated before decoding.
+No installation-specific overrides or private configuration are tracked. The live HA version is unchanged.
