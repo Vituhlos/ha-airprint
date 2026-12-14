@@ -19,9 +19,13 @@ map:
   - addon_config:rw
   - share:rw
 options:
+  cups_admin_password: ""
+  log_level: warn
   printers: []
   networks: []
 schema:
+  cups_admin_password: password?
+  log_level: list(warn|info|debug)
   printers:
     - icon: list(🖨️|📠|📄|📁|☁️|🏢|🏠)?
       name: str

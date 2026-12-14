@@ -82,6 +82,12 @@ jobs:
             fi
             cupsd -t -c /usr/share/airprint/cupsd.conf -s /etc/cups/cups-files.conf'
 
+      - name: CUPS authentication and held-job smoke test
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/tests/cups_admin_smoke.py:/smoke.py:ro" \
+            --entrypoint python3 airprint:test /smoke.py
+
   integration:
     name: Integration
     runs-on: ubuntu-latest

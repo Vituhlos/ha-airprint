@@ -162,3 +162,12 @@ read-only adapter. The live MG3000 query worked in a separate test process.
 Swegu's unauthenticated POST control endpoints are not imported. Design an
 authenticated control mechanism before adding print/cancel/refresh buttons.
 No live HA configuration was changed.
+
+## CUPS administration adaptation
+bbc8282's commits deb693e0 and ac00573c provide the basis for scheduler log
+routing and dedicated web administration. PBAS rejects the upstream default
+password, keeps the account disabled until a strong password is configured,
+locks the account before rotating credentials, and requires encrypted access
+to the configuration endpoint. Diagnostic logging defaults to warn.
+Administrative changes use CUPS authentication, not an unauthenticated custom
+HTTP control endpoint. Added local unit tests and isolated CI smoke tests.

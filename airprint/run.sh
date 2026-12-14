@@ -40,6 +40,15 @@ else
 	echo 'SystemGroup root lpadmin' >> /etc/cups/cups-files.conf
 fi
 
+# Optional administration and diagnostics must not interrupt printing.
+python3 /cups-admin.py "$OPTIONS" || echo "[airprint] web administration unavailable"
+LOG_LEVEL=$(jq -r '.log_level // "warn"' "$OPTIONS")
+case "$LOG_LEVEL" in
+    warn|info|debug) ;;
+    *) LOG_LEVEL=warn ;;
+esac
+python3 /cups-logging.py --log-level "$LOG_LEVEL" || echo "[airprint] logging configuration unavailable"
+
 # The services printing depends on (dbus, Avahi, cupsd) are children of this
 # script; if one stops, the add-on exits and the Supervisor watchdog restarts
 # it (see the end). The helpers (monitor, status feed, its advert) are not

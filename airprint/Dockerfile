@@ -58,6 +58,8 @@ COPY discover.sh /discover.sh
 COPY queue.sh /queue.sh
 COPY match.sh /match.sh
 COPY supplies.py /supplies.py
+COPY cups-admin.py /cups-admin.py
+COPY cups-logging.py /cups-logging.py
 RUN chmod +x /run.sh /monitor.sh /drivers.sh /discover.sh /queue.sh
 
 CMD ["/run.sh"]

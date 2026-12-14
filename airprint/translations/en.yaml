@@ -9,3 +9,9 @@ configuration:
       192.168.3.0/24). The home network always may. They can print, not
       administer the print server, and your router's firewall must let them
       reach port 631.
+  cups_admin_password:
+    name: CUPS administrator password
+    description: Optional password for user print (at least 12 characters). Empty disables this account. Use HTTPS for administration.
+  log_level:
+    name: CUPS log level
+    description: Warn is the default. Info or debug may expose document metadata in local logs; enable only for troubleshooting.
