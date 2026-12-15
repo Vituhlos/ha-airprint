@@ -4,16 +4,18 @@
 - [x] Preserve deployed source privately outside the Git repository.
 - [x] Import Felixre7 escaped-mDNS fix and regression tests.
 - [x] Recover PBAS enum states, Czech state translations and 10-second polling.
-- [ ] Create GitHub fork and attach authenticated origin.
+- [x] Create GitHub fork and attach authenticated origin.
 - [ ] Pin public release baseline and capture test results.
 ## Phase 1 — print foundation
 - [ ] Evaluate Gyang91 1.16.0 and reconcile with current upstream.
 - [ ] Audit and integrate driver selection, manually configured URI, Bonjour deduplication, retry, queue recovery, authentication and least-privilege changes.
 - [ ] Review Swegu multi-supply telemetry and authenticated controls; bbc8282 CUPS admin and job diagnostics; t75f7mj74n-hash legacy driver support.
 - [ ] Replace site-specific overrides with generic explicit configuration and stable printer identities.
-- [ ] Bring Canon HTTP supply parser into the shared diagnostics layer; distinguish unknown from empty.
+- [x] Bring Canon HTTP supply parser into the shared diagnostics layer; distinguish unknown from empty.
 - [ ] Complete CZ/EN translation coverage, CI and AMD64/ARM64 builds.
 ## Phase 2 — scan
+- [x] Add an offline virtual printer and CHMP scan sequence simulator with fault scenarios.
+- [ ] Connect the experimental scan sequence to a bounded real CHMP transport after verifying capability/session responses on hardware.
 - [ ] Verify CHMP read-only capabilities and controlled physical scan on MG3000.
 - [ ] Review scanner backend licenses; implement an isolated, bounded-time adapter in the same container.
 - [ ] Implement and test eSCL endpoints and Bonjour advertisement, then validate macOS Image Capture.

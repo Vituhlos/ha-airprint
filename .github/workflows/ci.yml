@@ -88,6 +88,13 @@ jobs:
             -v "$PWD/tests/cups_admin_smoke.py:/smoke.py:ro" \
             --entrypoint python3 airprint:test /smoke.py
 
+      - name: PBAS Virtual Print and Scan Lab (offline)
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$PWD:/src:ro" -w /src --entrypoint python3 airprint:test \
+            -m unittest -v tests.test_scan_lab tests.test_print_lab
+
   integration:
     name: Integration
     runs-on: ubuntu-latest

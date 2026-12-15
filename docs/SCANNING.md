@@ -7,3 +7,16 @@ Phase A: implement a bounded, explicit opt-in handshake, with no job creation or
 Phase B: prove scanner capabilities and session cleanup on the physical test device before acquiring a user-authorized test image.
 Phase C: add an isolated scanner worker and eSCL adapter in the existing AirPrint app, with opt-in Bonjour advertisement and no document persistence by default.
 No automatic scanner process or network endpoint is enabled in this commit.
+
+## Offline protocol laboratory
+The experimental protocol module implements the reference A4 sequence with an
+injected exchange function. It is not connected to the hardware handshake
+transport and is not launched by the app. The simulator tests ordering,
+parameter checksums, polling, image-block limits, cancellation and cleanup.
+The synthetic image is a marker-framed test payload, not a decodable JPEG.
+The reference G3010 response schema and capabilities are not proof of MG3000
+compatibility; the XML acknowledgment parser and cleanup behavior require
+hardware verification. An uncertain StartJob/StartSession outcome can leave
+ownership unknown; do not retry automatically or abort an unconfirmed job.
+Before hardware use, implement persistent bounded transport, exclusive
+per-device job ownership and recovery, then validate with a nonprivate sample.
