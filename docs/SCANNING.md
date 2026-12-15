@@ -137,3 +137,28 @@ unverified. Native macOS discovery and the production hardware worker
 integration remain pending. A real network loss is not retried as a
 new connection; the ownership journal must remain locked until recovery
 is explicitly verified.
+
+## Physical eSCL bridge — 2026-12-15
+The hardware module creates a trusted subprocess with the existing durable
+ownership journal and the validated CHMP transport. Its successful exit
+requires a complete 150 DPI RGB JPEG decode and clean protocol shutdown.
+The experimental fixed full-platen profile uses 2496 x 3506 units of
+1/300 inch, corresponding to the observed 1248 x 1753 raster at 150 DPI
+(including the Canon alignment padding). Only JPEG is advertised.
+The HTTP adapter waits for NextDocument outside the service lock, permitting
+independent status and cancellation requests. Its physical configuration
+binds to loopback only; the virtual lab explicitly opts into isolated
+network binding. It is not a production authenticated or resource-limited
+LAN service.
+
+A disposable Docker container with no published ports sent an HTTP
+ScanJobs request to the loopback adapter. The subprocess captured and
+decoded the physical device's JPEG, and the HTTP client received status
+200, image/jpeg, 249901 bytes, 1248 x 1753 RGB, in 9.2 seconds. A second
+NextDocument returned 404, status returned Idle, deletion succeeded,
+and the durable ownership marker was released. No image was saved.
+Production Home Assistant was not modified. The host address and scan
+contents are not committed. Before exposing this service to macOS,
+restrict access to the intended client/network and test native client
+negotiation, job timing and supported geometry. Additional resolutions
+and grayscale still require physical validation.

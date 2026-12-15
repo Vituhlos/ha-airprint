@@ -26,6 +26,8 @@
 - [ ] Configure production durable storage, verified hardware recovery and least-privilege execution.
 - [ ] Connect the experimental scan sequence to a bounded real CHMP transport after verifying capability/session responses on hardware.
 - [x] Verify CHMP capability acknowledgement and controlled physical 150 DPI RGB scan on MG3050 (full JPEG decode).
+- [x] Verify real eSCL HTTP -> isolated CHMP worker -> physical MG3050 -> decoded JPEG over loopback.
+- [ ] Restrict LAN access and validate native macOS AirScan against real backend.
 - [ ] Decode full capability fields; validate additional resolutions, grayscale, regions and preview.
 - [ ] Review scanner backend licenses; implement an isolated, bounded-time adapter in the same container.
 - [ ] Implement and test eSCL endpoints and Bonjour advertisement, then validate macOS Image Capture.

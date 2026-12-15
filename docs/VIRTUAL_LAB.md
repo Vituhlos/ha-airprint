@@ -89,3 +89,10 @@ permanent empty replies. The protocol retries at most eight times per
 block with a 250 ms delay and retains its overall deadline and cleanup.
 Transport tests verify the observed Canon XML acknowledgement schema
 and forbid automatic reconnection after socket loss.
+
+## Hardware bridge wiring regression
+Hardware bridge tests check the fixed physically verified profile, the
+journal-controlled subprocess configuration, and rejection of non-loopback
+physical HTTP binding. The HTTP smoke tests also cover delayed document
+retrieval without blocking status queries. These tests do not activate
+physical hardware in CI.

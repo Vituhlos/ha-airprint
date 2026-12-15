@@ -41,6 +41,7 @@ class Profile:
     dpi: int = 300
     model: str = "PBAS Virtual Scanner"
     formats: tuple = ("image/jpeg",)
+    max_image_bytes: int = 1024*1024
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ class EsclService:
         image = None
         try:
             image = self.capture(job["cancel"])
-            if (not isinstance(image, bytes) or len(image) > 1024*1024
+            if (not isinstance(image, bytes) or len(image) > self.profile.max_image_bytes
                     or not image.startswith(bytes.fromhex("ffd8"))
                     or not image.endswith(bytes.fromhex("ffd9"))):
                 image = None

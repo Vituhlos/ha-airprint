@@ -92,5 +92,53 @@ class EsclSmoke(unittest.TestCase):
                 thread.join(timeout=3)
 
 
+    def test_wait_for_document_does_not_block_status(self):
+        from airprint.scanner.escl import EsclService
+        from airprint.scanner.http_adapter import make_http_server
+        entered=threading.Event()
+        release=threading.Event()
+        requested=threading.Event()
+        responses=[]
+        def capture(cancel):
+            entered.set()
+            release.wait(3)
+            return JPEG
+        service=EsclService(capture)
+        with make_http_server(service,wait_document=2) as server:
+            thread=threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            def request(method,path,body=None):
+                connection=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=3)
+                try:
+                    connection.request(method,path,body=body,
+                                       headers={"Content-Type":"text/xml"} if body else {})
+                    response=connection.getresponse()
+                    return response.status,dict(response.getheaders()),response.read()
+                finally:
+                    connection.close()
+            def fetch(job):
+                requested.set()
+                responses.append(request("GET",job+"/NextDocument"))
+            reader=None
+            try:
+                code,headers,_=request("POST","/eSCL/ScanJobs",SETTINGS)
+                self.assertEqual(code,201)
+                self.assertTrue(entered.wait(1))
+                reader=threading.Thread(target=fetch,args=(headers["Location"],))
+                reader.start()
+                self.assertTrue(requested.wait(1))
+                self.assertIn(b"Processing",request("GET","/eSCL/ScannerStatus")[2])
+                release.set()
+                reader.join(3)
+                self.assertFalse(reader.is_alive())
+                self.assertEqual((responses[0][0],responses[0][2]),(200,JPEG))
+            finally:
+                release.set()
+                if reader:
+                    reader.join(3)
+                server.shutdown()
+                thread.join(3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
