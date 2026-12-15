@@ -64,3 +64,21 @@ across restarts and design an explicit, verified recovery procedure. A
 subprocess is not a privilege sandbox; run the future hardware backend
 with restricted privileges. Actual device capability and session semantics
 remain unverified, and the eSCL virtual image limit remains 1 MiB.
+
+## Persistent scanner ownership
+A configured RecoveryJournal creates an exclusive per-device pending marker
+in a pre-existing, private (0700), locally owned directory before launching
+the trusted backend. The marker and directory are fsynced before any device
+operation. Successful backend exit and image validation permit marker removal;
+the future hardware backend must include verified remote-session cleanup in
+its success contract. Errors, abrupt owner exit and failed launches leave
+ownership uncertain. Separate workers targeting the same stable identifier
+cannot claim the scanner concurrently. eSCL reports Stopped after recreation
+when the marker remains. The journal stores no image data, IP address or
+credentials. The caller must select durable storage, not a temporary
+directory, for production use. Local tests use temporary storage and verify
+process exit/recreation, not actual power-loss durability on a specific disk.
+No automatic unlock, recovery endpoint or physical recovery command exists
+yet. A storage failure may prevent durable writes; recovery must be verified
+against the device before any manual clearing. Hardware scanning remains
+disabled.

@@ -12,6 +12,8 @@ import subprocess
 import threading
 import time
 
+from .recovery import JournalError
+
 MAX_IMAGE = 32 * 1024 * 1024
 
 
@@ -24,7 +26,7 @@ class RecoveryRequired(WorkerError):
 
 
 class ProcessCapture:
-    def __init__(self, command, *, timeout=45, grace=1, max_bytes=MAX_IMAGE):
+    def __init__(self, command, *, timeout=45, grace=1, max_bytes=MAX_IMAGE, journal=None):
         if not isinstance(command, (list, tuple)) or not command or any(
                 not isinstance(arg, str) or not arg or "\x00" in arg for arg in command):
             raise ValueError("Invalid trusted command")
@@ -42,10 +44,13 @@ class ProcessCapture:
         self.max_bytes = max_bytes
         self._lock = threading.Lock()
         self._uncertain = threading.Event()
+        self.journal = journal
 
     @property
     def requires_recovery(self):
-        return self._uncertain.is_set()
+        return self._uncertain.is_set() or (
+            self.journal is not None and not self._lock.locked() and self.journal.pending
+        )
 
     @staticmethod
     def _signal_group(process, sig):
@@ -72,11 +77,18 @@ class ProcessCapture:
         if not self._lock.acquire(blocking=False):
             raise WorkerError("Scanner process already active")
         process = None
+        lease = None
         try:
             if self.requires_recovery:
                 raise RecoveryRequired("Previous scanner session is uncertain")
             if cancel.is_set():
                 raise WorkerError("Cancelled before process start")
+            if self.journal is not None:
+                try:
+                    lease = self.journal.begin()
+                except (OSError, JournalError) as exc:
+                    self._uncertain.set()
+                    raise RecoveryRequired("Persistent scanner ownership unavailable") from exc
             deadline = time.monotonic() + self.timeout
             # Explicitly avoid inheriting service credentials or PYTHONPATH.
             process = subprocess.Popen(
@@ -113,8 +125,13 @@ class ProcessCapture:
                 raise WorkerError("Scanner process failed")
             if not output.startswith(bytes.fromhex("ffd8")) or not output.endswith(bytes.fromhex("ffd9")):
                 raise WorkerError("Scanner process returned invalid JPEG framing")
+            if lease is not None:
+                # The trusted worker's exit contract must include remote cleanup.
+                lease.complete()
             return bytes(output)
         except BaseException:
+            if lease is not None:
+                self._uncertain.set()
             if process is not None:
                 # A child exit does not prove a physical CHMP session closed.
                 # Fail closed; there is deliberately no automatic reset.
@@ -124,4 +141,6 @@ class ProcessCapture:
         finally:
             if process is not None:
                 process.stdout.close()
+            if lease is not None:
+                lease.close()
             self._lock.release()

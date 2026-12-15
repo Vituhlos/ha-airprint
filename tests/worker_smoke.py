@@ -1,12 +1,15 @@
 """Real subprocess tests, separate from HA's guarded pytest environment."""
 import os
 import sys
+import subprocess
+import tempfile
 import threading
 import time
 import unittest
 from unittest.mock import patch
 from airprint.scanner.worker import ProcessCapture, WorkerError, RecoveryRequired
 from airprint.scanner.escl import EsclService
+from airprint.scanner.recovery import RecoveryJournal
 from tests.test_escl import SETTINGS
 from tests.virtual_lab.fixture import JPEG
 
@@ -83,6 +86,67 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(service.dispatch("GET",result.location+"/NextDocument").status,500)
         self.assertIn(b"Stopped",service.dispatch("GET","/eSCL/ScannerStatus").body)
         self.assertEqual(service.dispatch("POST","/eSCL/ScanJobs",SETTINGS).status,503)
+
+
+    def test_durable_worker_success_clears_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RecoveryJournal(directory,"virtual")
+            capture = worker("success",journal=journal)
+            self.assertEqual(capture(threading.Event()),JPEG)
+            self.assertFalse(journal.pending)
+            self.assertEqual(worker("success",journal=RecoveryJournal(directory,"virtual"))(threading.Event()),JPEG)
+
+    def test_timeout_remains_stopped_after_recreation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = worker("hang",timeout=0.4,grace=0.1,journal=RecoveryJournal(directory,"virtual"))
+            with self.assertRaisesRegex(WorkerError,"deadline"):
+                capture(threading.Event())
+            restarted = worker("success",journal=RecoveryJournal(directory,"virtual"))
+            self.assertTrue(restarted.requires_recovery)
+            with self.assertRaises(RecoveryRequired):
+                restarted(threading.Event())
+            service = EsclService(restarted)
+            self.addCleanup(service.close)
+            self.assertIn(b"Stopped",service.dispatch("GET","/eSCL/ScannerStatus").body)
+            self.assertEqual(service.dispatch("POST","/eSCL/ScanJobs",SETTINGS).status,503)
+
+    def test_abrupt_owner_exit_preserves_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            # Process exits without closing/completing its lease. No real device.
+            code = ("import os,sys; from airprint.scanner.recovery import RecoveryJournal; "
+                    "lease=RecoveryJournal(sys.argv[1],'virtual').begin(); os._exit(23)")
+            result = subprocess.run([sys.executable,"-c",code,directory],timeout=5,
+                                    capture_output=True,check=False)
+            self.assertEqual(result.returncode,23)
+            journal = RecoveryJournal(directory,"virtual")
+            self.assertTrue(journal.pending)
+            with self.assertRaises(RecoveryRequired):
+                worker("success",journal=journal)(threading.Event())
+
+    def test_independent_worker_cannot_claim_same_scanner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RecoveryJournal(directory,"virtual")
+            lease = journal.begin()
+            try:
+                rival = worker("success",journal=RecoveryJournal(directory,"virtual"))
+                self.assertTrue(rival.requires_recovery)
+                with self.assertRaises(RecoveryRequired):
+                    rival(threading.Event())
+                self.assertTrue(journal.pending)
+                lease.complete()
+            finally:
+                lease.close()
+            # A fresh worker can start once ownership is confirmed released.
+            self.assertEqual(worker("success",journal=journal)(threading.Event()),JPEG)
+
+    def test_failed_spawn_keeps_persistent_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RecoveryJournal(directory,"virtual")
+            capture = ProcessCapture(["/nonexistent-pbas-test-executable"],journal=journal)
+            with self.assertRaises(FileNotFoundError):
+                capture(threading.Event())
+            self.assertTrue(journal.pending)
+            self.assertTrue(capture.requires_recovery)
 
 
 if __name__ == "__main__":

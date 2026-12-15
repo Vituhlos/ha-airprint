@@ -90,10 +90,10 @@ jobs:
 
       - name: PBAS Virtual Print and Scan Lab (offline)
         run: |
-          docker run --rm --network none --read-only --cap-drop ALL \
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL \
             --security-opt no-new-privileges -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$PWD:/src:ro" -w /src --entrypoint python3 airprint:test \
-            -m unittest -v tests.test_scan_lab tests.test_print_lab tests.test_escl tests.test_scan_worker tests.escl_smoke tests.worker_smoke
+            -m unittest -v tests.test_scan_lab tests.test_print_lab tests.test_escl tests.test_scan_worker tests.escl_smoke tests.worker_smoke tests.test_recovery
 
   integration:
     name: Integration

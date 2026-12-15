@@ -54,3 +54,11 @@ SIGTERM to exercise forced termination. Run on Linux in an isolated
 container; the suite is separate from Home Assistant's socket-guarded tests.
 
     python3 -m unittest -v tests.worker_smoke
+
+## Recovery journal regression
+Storage tests cover exclusive ownership, directory permissions, symlink
+markers, fsync failure and successful release. Process smoke tests verify
+that a new worker rejects a pending marker left by a timed-out worker or
+abruptly exiting owner. Test storage is disposable; no HA data is changed.
+
+    python3 -m unittest -v tests.test_recovery tests.worker_smoke
