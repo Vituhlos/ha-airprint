@@ -25,7 +25,8 @@
 - [ ] Add manual multi-page collection UI; validate format negotiation with native clients.
 - [ ] Configure production durable storage, verified hardware recovery and least-privilege execution.
 - [ ] Connect the experimental scan sequence to a bounded real CHMP transport after verifying capability/session responses on hardware.
-- [ ] Verify CHMP read-only capabilities and controlled physical scan on MG3000.
+- [x] Verify CHMP capability acknowledgement and controlled physical 150 DPI RGB scan on MG3050 (full JPEG decode).
+- [ ] Decode full capability fields; validate additional resolutions, grayscale, regions and preview.
 - [ ] Review scanner backend licenses; implement an isolated, bounded-time adapter in the same container.
 - [ ] Implement and test eSCL endpoints and Bonjour advertisement, then validate macOS Image Capture.
 - [ ] Add local web UI, authenticated management, optional PDF export; never persist scans by default.

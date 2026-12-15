@@ -19,6 +19,7 @@ class VirtualScanner:
         self.params = False
         self.polls = 0
         self.blocks = 0
+        self.reads = 0
         self.handshakes = 0
         self.mode = False
         self.pre_capability = False
@@ -101,6 +102,9 @@ class VirtualScanner:
             return p.ACK + bytes(14)
         if cmd == p.READ_IMAGE:
             assert self.dimensions
+            self.reads += 1
+            if self.fault == "empty_forever" or (self.fault == "mg3050_empty" and self.reads % 2):
+                return p.EMPTY_IMAGE_ACK
             self.blocks += 1
             last = self.blocks == 2
             chunk = IMAGE[:8] if not last else IMAGE[8:]

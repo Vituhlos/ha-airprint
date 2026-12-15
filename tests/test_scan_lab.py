@@ -17,6 +17,19 @@ class ScanLabTests(unittest.TestCase):
         self.assertFalse(device.job or device.session)
         self.assertEqual(device.blocks, 2)
 
+    def test_mg3050_transient_empty_blocks(self):
+        device = VirtualScanner("mg3050_empty")
+        self.assertEqual(self.execute(device), IMAGE)
+        self.assertEqual(device.reads, 4)
+        self.assertFalse(device.job or device.session)
+
+    def test_empty_block_retry_limit(self):
+        device = VirtualScanner("empty_forever")
+        with self.assertRaisesRegex(p.ScanError, "Empty non-final image block"):
+            self.execute(device)
+        self.assertEqual(device.reads, 1 + p.MAX_EMPTY_RETRIES)
+        self.assertFalse(device.job or device.session)
+
     def test_offline(self):
         device = VirtualScanner("offline")
         with self.assertRaises(TimeoutError):

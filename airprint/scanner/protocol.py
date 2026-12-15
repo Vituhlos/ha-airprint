@@ -22,6 +22,8 @@ READ_IMAGE = bytes.fromhex("d4200000000000000000000000200000")
 COMMON = "http://www.canon.com/ns/cmd/2008/07/common/"
 VENDOR = "http://www.canon.com/ns/cmd/2008/07/canon/"
 MAX_IMAGE = 32 * 1024 * 1024
+EMPTY_IMAGE_ACK = ACK + bytes(14)
+MAX_EMPTY_RETRIES = 8
 
 
 class ScanError(RuntimeError):
@@ -169,7 +171,15 @@ def scan(exchange, settings, *, job_id, cancelled=lambda: False,
         require_ack(send(DIMENSIONS), "GetDimensions")
         image = bytearray()
         for _ in range(200):
-            last, block = image_block(send(READ_IMAGE))
+            response = send(READ_IMAGE)
+            # Observed on physical MG3050: a completely empty ACK is
+            # temporary while the device produces another image block.
+            for _ in range(MAX_EMPTY_RETRIES):
+                if response != EMPTY_IMAGE_ACK:
+                    break
+                sleep(0.25)
+                response = send(READ_IMAGE)
+            last, block = image_block(response)
             if len(image) + len(block) > MAX_IMAGE:
                 raise ScanError("Image exceeds configured limit")
             image.extend(block)

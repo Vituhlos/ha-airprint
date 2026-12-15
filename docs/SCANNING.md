@@ -115,3 +115,25 @@ independent Linux client can discover and scan with the virtual profile;
 macOS Image Capture, actual hardware and production network policy are not
 yet verified. The current announcement is IPv4, HTTP-only, color, platen,
 and must not be enabled for an unverified hardware profile.
+
+## Physical MG3050 validation — 2026-12-15
+The actual device accepted both handshakes, blank ModeShift, the 24-byte
+capability response, StartJob, session setup, 150 DPI color parameters,
+physical scan start, status polling and dimensions query. The first
+capture failed on an empty, non-final 16-byte ACK during ReadImage.
+AbortSession, EndJob and the final handshake were confirmed; the
+conservative ownership marker was retained until that explicit review.
+A subsequent capture with bounded 250 ms retries for exactly the observed
+empty ACK returned a JPEG of 1248 x 1753 pixels, 249679 bytes, in 7.9 s.
+The corrected protocol and persistent HTTP transport were then exercised
+directly on the same physical device: a second successful image of
+249337 bytes in 8.4 s decoded fully as RGB JPEG (1248 x 1753). The
+session closed and the ownership marker was released.
+No scan content, private address, serial number or document metadata
+is stored in the repository. The test did not change production HA.
+Only 150 DPI RGB has been validated physically. Other resolutions,
+grayscale, region/preview scanning and full capability decoding remain
+unverified. Native macOS discovery and the production hardware worker
+integration remain pending. A real network loss is not retried as a
+new connection; the ownership journal must remain locked until recovery
+is explicitly verified.

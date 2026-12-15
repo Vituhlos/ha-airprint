@@ -81,3 +81,11 @@ no static device configuration. These tests are isolated from the LAN; do not
 run the Bonjour test on the host network. The test image requires sane-airscan,
 sane-utils, avahi-utils, avahi-daemon and dbus. The CI job provisions and
 removes its own network.
+
+## Physical-device regression
+The MG3050 can return an exact empty non-final ACK before the next
+image block. Virtual tests reproduce intermittent empty blocks and
+permanent empty replies. The protocol retries at most eight times per
+block with a 250 ms delay and retains its overall deadline and cleanup.
+Transport tests verify the observed Canon XML acknowledgement schema
+and forbid automatic reconnection after socket loss.
