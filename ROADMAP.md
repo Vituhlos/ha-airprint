@@ -16,6 +16,8 @@
 ## Phase 2 — scan
 - [x] Add an offline virtual printer and CHMP scan sequence simulator with fault scenarios.
 - [x] Add an experimental eSCL service core and loopback HTTP smoke test backed by virtual CHMP.
+- [x] Add a cooperative asynchronous virtual scan worker with cancellation and concurrent HTTP tests.
+- [ ] Implement process-isolated hardware worker, hard deadlines and uncertain-session recovery.
 - [ ] Connect the experimental scan sequence to a bounded real CHMP transport after verifying capability/session responses on hardware.
 - [ ] Verify CHMP read-only capabilities and controlled physical scan on MG3000.
 - [ ] Review scanner backend licenses; implement an isolated, bounded-time adapter in the same container.

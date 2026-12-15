@@ -35,3 +35,17 @@ not suitable for real hardware; implement a bounded cancellable worker first.
 Protocol references:
 - https://github.com/OpenPrinting/go-mfp/blob/master/proto/escl/scannercapabilities.go
 - https://github.com/alexpevzner/sane-airscan/blob/master/airscan-escl.c
+
+## Asynchronous virtual scan worker
+The synthetic capture callback runs in a single worker thread when ScanJobs
+is created; status and cancellation requests do not acquire a lock held by
+the capture. NextDocument returns 503 with Retry-After while capture is
+pending, and releases the in-memory image after successful retrieval.
+Cancellation is cooperative and the next job is rejected until the previous
+worker has returned. Expiration is checked on incoming requests and on worker
+completion, not by a separate timer. Shutdown rejects new work and requests
+cancellation. No real device is wired to this worker: a blocked Python
+thread cannot be forcibly terminated safely. A process-isolated transport
+with hard deadlines and explicit recovery of uncertain CHMP sessions is
+still required before enabling hardware. Native eSCL client compatibility
+and retry behavior remain unverified.

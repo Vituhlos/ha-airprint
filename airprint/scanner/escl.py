@@ -48,6 +48,7 @@ class Reply:
     body: bytes = b""
     content_type: str = "text/plain"
     location: str | None = None
+    retry_after: int | None = None
 
 
 def capabilities(profile):
@@ -108,11 +109,14 @@ def validate_settings(payload, profile):
 
 
 class EsclService:
-    """Single synthetic page, one outstanding job, expiring memory-only state."""
+    """Experimental single-worker service with cooperative cancellation.
+
+    The synthetic capture callback accepts a threading.Event. It must return
+    promptly when cancelled. Real hardware still requires a hard-deadline
+    process worker; a Python thread cannot safely kill a blocked driver.
+    """
 
     def __init__(self, capture, *, profile=Profile(), clock=time.monotonic):
-        # Only a fast synthetic callback is supported. A real device requires
-        # a separately bounded worker and asynchronous cancellation.
         if not callable(capture):
             raise ValueError("Expected a synthetic capture callback")
         self.capture = capture
@@ -120,47 +124,100 @@ class EsclService:
         self.clock = clock
         self.lock = threading.Lock()
         self.job = None
+        self.closed = False
+
+    def _capture(self, job):
+        image = None
+        try:
+            image = self.capture(job["cancel"])
+            if (not isinstance(image, bytes) or len(image) > 1024*1024
+                    or not image.startswith(bytes.fromhex("ffd8"))
+                    or not image.endswith(bytes.fromhex("ffd9"))):
+                image = None
+        except Exception:
+            image = None
+        with self.lock:
+            if job["cancel"].is_set() or self.clock() >= job["expires"]:
+                job["state"] = "cancelled"
+                job["image"] = None
+            else:
+                job["state"] = "ready" if image is not None else "failed"
+                job["image"] = image
+            job["done"].set()
+
+    def _expire(self):
+        if self.job and self.clock() >= self.job["expires"]:
+            self.job["cancel"].set()
+            self.job["image"] = None
+            # Keep ownership until the worker has actually exited.
+            if self.job["done"].is_set():
+                self.job = None
+            else:
+                self.job["state"] = "cancelling"
+
+    def close(self, timeout=3):
+        """Stop accepting new work and request cancellation. Return completion."""
+        with self.lock:
+            self.closed = True
+            job = self.job
+            if job:
+                job["cancel"].set()
+                job["image"] = None
+        return not job or job["done"].wait(timeout)
 
     def dispatch(self, method, path, body=b""):
         with self.lock:
-            if self.job and self.clock() >= self.job["expires"]:
-                self.job = None
+            self._expire()
+            if self.closed:
+                return Reply(503)
             if method == "GET" and path == ROOT + "/ScannerCapabilities":
                 return Reply(200, capabilities(self.profile), "text/xml; charset=utf-8")
             if method == "GET" and path == ROOT + "/ScannerStatus":
                 root = ET.Element(tag(SCAN,"ScannerStatus"))
                 add(root,PWG,"Version","2.0")
-                add(root,PWG,"State","Processing" if self.job and not self.job["delivered"] else "Idle")
-                # Deliberately omit job identifiers from the status document.
+                busy = self.job and self.job["state"] in {"capturing","cancelling","ready"}
+                add(root,PWG,"State","Processing" if busy else "Idle")
                 return Reply(200,xml(root),"text/xml; charset=utf-8")
             if method == "POST" and path == ROOT + "/ScanJobs":
                 try:
                     validate_settings(body,self.profile)
                 except (ValueError, ET.ParseError):
                     return Reply(400)
-                if self.job and not self.job["delivered"]:
-                    return Reply(503)
+                if self.job and (not self.job["done"].is_set() or self.job["state"] == "ready"):
+                    return Reply(503,retry_after=1)
                 ident = uuid.uuid4().hex
-                self.job = {"id":ident,"delivered":False,"expires":self.clock()+JOB_TTL}
+                job = {"id":ident,"state":"capturing","expires":self.clock()+JOB_TTL,
+                       "cancel":threading.Event(),"done":threading.Event(),"image":None}
+                self.job = job
+                try:
+                    threading.Thread(target=self._capture,args=(job,),daemon=True,
+                                     name="pbas-synthetic-scan").start()
+                except RuntimeError:
+                    self.job = None
+                    return Reply(503,retry_after=1)
                 return Reply(201,location=ROOT+"/ScanJobs/"+ident)
             match = re.fullmatch(ROOT+r"/ScanJobs/([0-9a-f]{32})(/NextDocument)?",path)
             if not match or not self.job or match[1] != self.job["id"]:
                 return Reply(404)
+            job = self.job
             if method == "DELETE" and not match[2]:
-                self.job = None
+                job["cancel"].set()
+                job["image"] = None
+                if job["done"].is_set():
+                    self.job = None
+                else:
+                    job["state"] = "cancelling"
                 return Reply(200)
             if method == "GET" and match[2]:
-                if self.job["delivered"]:
-                    return Reply(404)
-                try:
-                    image = self.capture()
-                    if (not isinstance(image, bytes) or len(image) > 1024*1024
-                            or not image.startswith(bytes.fromhex("ffd8"))
-                            or not image.endswith(bytes.fromhex("ffd9"))):
-                        raise ValueError("Invalid synthetic JPEG")
-                except Exception:
+                if job["state"] == "capturing":
+                    return Reply(503,retry_after=1)
+                if job["state"] == "failed":
                     self.job = None
                     return Reply(500)
-                self.job["delivered"] = True
+                if job["state"] != "ready":
+                    return Reply(404)
+                image = job["image"]
+                job["image"] = None
+                job["state"] = "delivered"
                 return Reply(200,image,"image/jpeg")
             return Reply(405)

@@ -22,11 +22,13 @@ SETTINGS = f"""<scan:ScanSettings xmlns:scan="{e.SCAN}" xmlns:pwg="{e.PWG}">
 class EsclTests(unittest.TestCase):
     def setUp(self):
         self.now = 0
-        self.service = e.EsclService(lambda: JPEG,clock=lambda:self.now)
+        self.service = e.EsclService(lambda cancel: JPEG,clock=lambda:self.now)
+        self.addCleanup(self.service.close)
 
     def start(self):
         result = self.service.dispatch("POST","/eSCL/ScanJobs",SETTINGS)
         self.assertEqual(result.status,201)
+        self.assertTrue(self.service.job["done"].wait(2))
         return result.location
 
     def state(self):
@@ -82,7 +84,7 @@ class EsclTests(unittest.TestCase):
         self.assertEqual(self.service.dispatch("POST",job).status,405)
 
     def test_capture_failure_releases_job(self):
-        for bad in (lambda: b"bad", lambda: None):
+        for bad in (lambda cancel: b"bad", lambda cancel: None):
             self.service.capture=bad
             job=self.start()
             self.assertEqual(self.service.dispatch("GET",job+"/NextDocument").status,500)

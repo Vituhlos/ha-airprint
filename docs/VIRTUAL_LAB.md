@@ -37,3 +37,10 @@ separate service tests. The HTTP listener exists only during the test,
 binds to 127.0.0.1, and is never part of production startup.
 
     python3 -m unittest -v tests.test_escl tests.escl_smoke
+
+The eSCL worker concurrency tests exercise pending retrieval, cancellation,
+ownership during delayed cancellation, expiration and shutdown. A loopback
+HTTP test holds the virtual capture open while independent status, retrieval,
+cancel and new-job requests are made. No production service is started.
+
+    python3 -m unittest -v tests.test_scan_worker tests.escl_smoke

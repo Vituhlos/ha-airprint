@@ -1,18 +1,18 @@
 """Disposable loopback HTTP adapter for the virtual eSCL service."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from airprint.scanner.escl import EsclService, MAX_XML
 from airprint.scanner import protocol
 from tests.virtual_lab.device import VirtualScanner
 
 
-def make_server():
-    def capture():
+def make_server(capture_override=None):
+    def capture(cancel):
         scanner = VirtualScanner()
-        image = protocol.scan(scanner.exchange, protocol.ScanSettings(300), job_id="00000042", sleep=lambda _: None)
+        image = protocol.scan(scanner.exchange, protocol.ScanSettings(300), job_id="00000042", cancelled=cancel.is_set, sleep=lambda _: None)
         assert not scanner.job and not scanner.session
         return image
 
-    service = EsclService(capture)
+    service = EsclService(capture_override or capture)
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -49,9 +49,17 @@ def make_server():
             self.send_header("Cache-Control","no-store")
             if result.location:
                 self.send_header("Location",result.location)
+            if result.retry_after is not None:
+                self.send_header('Retry-After',str(result.retry_after))
             self.end_headers()
             self.wfile.write(result.body)
 
         do_GET = do_POST = do_DELETE = handle_request
 
-    return HTTPServer(("127.0.0.1",0),Handler)
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+        def server_close(self):
+            service.close()
+            super().server_close()
+
+    return Server(("127.0.0.1",0),Handler)
