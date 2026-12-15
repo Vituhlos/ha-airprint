@@ -4,8 +4,7 @@ import xml.etree.ElementTree as ET
 
 from airprint.scanner import protocol as p
 
-# Synthetic JPEG marker fixture, deliberately not a decodable photograph.
-IMAGE = bytes.fromhex("ffd8") + b"PBAS synthetic image payload" + bytes.fromhex("ffd9")
+from tests.virtual_lab.fixture import JPEG as IMAGE
 OK = b"<response><status>OK</status></response>"
 REJECT = b"<response><status>BUSY</status></response>"
 

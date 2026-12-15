@@ -20,3 +20,18 @@ hardware verification. An uncertain StartJob/StartSession outcome can leave
 ownership unknown; do not retry automatically or abort an unconfirmed job.
 Before hardware use, implement persistent bounded transport, exclusive
 per-device job ownership and recovery, then validate with a nonprivate sample.
+
+## Experimental eSCL service core
+Implemented ScannerCapabilities, ScannerStatus, ScanJobs, NextDocument and
+DELETE, using an in-memory single-page job with a 60-second expiration and
+opaque random ID. Test HTTP adapter binds only to loopback inside a disposable
+container. It executes the virtual CHMP sequence and returns a public
+synthetic 128 x 128 RGB JPEG. Its fixed 300 DPI test profile deliberately
+does not represent the physical Canon's capabilities or actual A4 image size.
+No real scan worker, client authentication, Bonjour advertisement or
+production endpoint is enabled. The synchronous virtual capture callback is
+not suitable for real hardware; implement a bounded cancellable worker first.
+
+Protocol references:
+- https://github.com/OpenPrinting/go-mfp/blob/master/proto/escl/scannercapabilities.go
+- https://github.com/alexpevzner/sane-airscan/blob/master/airscan-escl.c

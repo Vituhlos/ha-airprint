@@ -25,5 +25,15 @@ build context and are never installed in the production image.
 The print queue is a simulated state model, not an emulated CUPS scheduler.
 Actual CUPS held-job cancellation is covered by the separate CUPS smoke test.
 The IPP HTTP exchange is covered by tests/ipp_probe_smoke.py. The scan image is
-a synthetic marker fixture; JPEG decoding, eSCL and native macOS discovery
+a synthetic JPEG; full JPEG decoding and native macOS discovery
 are pending. No physical device is contacted or scan contents collected.
+
+## eSCL extension
+The CHMP simulator now returns a valid synthetic JPEG rather than a marker
+fixture. The eSCL HTTP smoke test drives the virtual CHMP sequence via
+ScanJobs and NextDocument. It verifies the returned JPEG byte-for-byte, and
+tests cancellation, expiry, unsupported settings and capture failure in
+separate service tests. The HTTP listener exists only during the test,
+binds to 127.0.0.1, and is never part of production startup.
+
+    python3 -m unittest -v tests.test_escl tests.escl_smoke
