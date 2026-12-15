@@ -93,6 +93,8 @@ class VirtualScanner:
         if cmd == p.STATUS:
             self.polls += 1
             state = 2 if self.polls < 2 or self.fault == "never_ready" else 3
+            if self.fault == "preparing" and self.polls == 1:
+                state = 1
             if self.fault == "bad_status":
                 state = 99
             return p.ACK + bytes(6) + bytes([state])

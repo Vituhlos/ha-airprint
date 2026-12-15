@@ -8,6 +8,7 @@ from io import BytesIO
 import sys
 
 from .chmp import local_address
+from . import protocol as protocol
 from .protocol import ScanSettings, scan
 from .transport import ChmpTransport
 from .escl import Profile
@@ -19,11 +20,22 @@ MG3050_PROFILE = Profile(width=2496,height=3506,dpi=150,
 EXPECTED_SIZE = (1248,1753)
 
 
-def capture_image(host):
+def capture_image(host, *, trace=lambda stage: None):
     from PIL import Image
+    trace("connect")
     with ChmpTransport(local_address(host)) as transport:
-        data = scan(transport.exchange,ScanSettings(150),job_id="00000001",
+        def exchange(command):
+            stage = {
+                protocol.CAPABILITY:"capability", protocol.START_SESSION:"session",
+                protocol.START_SCAN:"start", protocol.STATUS:"status",
+                protocol.DIMENSIONS:"dimensions", protocol.READ_IMAGE:"image",
+                protocol.ABORT_SESSION:"abort", b"\x00":"handshake",
+            }.get(command,"parameters" if command[:2]==bytes.fromhex("d820") else "xml")
+            trace(stage)
+            return transport.exchange(command)
+        data = scan(exchange,ScanSettings(150),job_id="00000001",
                     deadline_seconds=35)
+    trace("decode")
     with Image.open(BytesIO(data),formats=["JPEG"]) as image:
         if image.size != EXPECTED_SIZE or image.mode != "RGB":
             raise ValueError("Unexpected physical scan dimensions or color mode")
@@ -31,11 +43,11 @@ def capture_image(host):
     return data
 
 
-def make_capture(host, journal_directory, device_id):
+def make_capture(host, journal_directory, device_id, *, diagnostic=None):
     journal = RecoveryJournal(journal_directory,device_id)
     return ProcessCapture([sys.executable,"-m","airprint.scanner.hardware",
                            "--host",local_address(host),"--confirmed-test-capture"],
-                          timeout=45,grace=2,journal=journal)
+                          timeout=45,grace=2,journal=journal,diagnostic=diagnostic)
 
 
 def main():
@@ -45,9 +57,13 @@ def main():
     args = parser.parse_args()
     # Trusted internal entrypoint, not a network API. Caller owns the lease.
     try:
-        data = capture_image(args.host)
+        def trace(stage):
+            print("PBAS_STAGE "+stage,file=sys.stderr,flush=True)
+        data = capture_image(args.host,trace=trace)
+        trace("output")
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
+        trace("complete")
     except Exception:
         # Never put document bytes, local addresses or raw protocol data in logs.
         print("Physical scanner capture failed",file=sys.stderr)

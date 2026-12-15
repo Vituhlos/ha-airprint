@@ -23,6 +23,14 @@ class HardwareBridgeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_settings(settings,MG3050_PROFILE)
 
+    def test_macos_text_and_graphic_intent(self):
+        settings = physical_settings().replace(
+            b"</scan:ScanSettings>",
+            b"<scan:Intent>TextAndGraphic</scan:Intent></scan:ScanSettings>")
+        self.assertEqual(validate_settings(settings,MG3050_PROFILE),"image/jpeg")
+        with self.assertRaises(ValueError):
+            validate_settings(settings.replace(b"TextAndGraphic",b"Unknown"),MG3050_PROFILE)
+
     def test_worker_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
             capture=make_capture("192.168.1.50",directory,"virtual")

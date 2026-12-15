@@ -68,6 +68,15 @@ class ProcessTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertTrue(capture.requires_recovery or errors == ["Cancelled before process start"])
 
+    def test_diagnostics_only_allowlisted_stage(self):
+        messages=[]
+        capture=worker("diagnostic",diagnostic=messages.append)
+        with self.assertRaises(WorkerError):
+            capture(threading.Event())
+        self.assertEqual(messages,["image"])
+        self.assertEqual(capture.last_diagnostic,"image")
+        self.assertTrue(capture.requires_recovery)
+
     def test_bad_output_latches(self):
         for mode,limit in (("oversize",128),("malformed",4096),("failure",4096)):
             with self.subTest(mode=mode):

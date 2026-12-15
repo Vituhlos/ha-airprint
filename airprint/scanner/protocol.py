@@ -163,7 +163,7 @@ def scan(exchange, settings, *, job_id, cancelled=lambda: False,
                 raise ScanError("Short scan status")
             if status[8] == 3:
                 break
-            if status[8] not in (0, 2):
+            if status[8] not in (0, 1, 2):
                 raise ScanError("Unexpected scan status")
             sleep(0.5)
         else:

@@ -36,3 +36,11 @@
 - [ ] Build/test on an isolated instance; plan config and entity migration and rollback.
 - [ ] Verify queue name, IPP, AirPrint, power cycle, cancellation, supply readings, scanner failure isolation.
 - [ ] Only after approval of any irreversible changes, migrate the active HA installation.
+
+### Scanner interoperability follow-up
+- [x] Native macOS discovery and physical JPEG retrieval confirmed with user.
+- [x] Audit existing direct CHMP, SANE and eSCL alternatives (docs/SCANNER_ALTERNATIVES.md).
+- [ ] Resolve intermittent physical scan failure; validate repeated scans and preview.
+- [ ] Compare ScanGear/SANE with AirSane in disposable hardware lab.
+- [ ] Verify and expose 300/600 DPI, grayscale and region settings individually.
+- [ ] Finalize print/scan arbitration, persistent recovery, production network policy and HA setup.

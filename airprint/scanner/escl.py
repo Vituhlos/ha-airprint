@@ -88,6 +88,9 @@ def validate_settings(payload, profile):
     permitted = {
         tag(PWG,"Version"):"2.0", tag(PWG,"InputSource"):"Platen",
         tag(SCAN,"ColorMode"):"RGB24",
+        # macOS sends a document intent even without advertised intent options.
+        # Treat TextAndGraphic as the default RGB capture, not a hardware mode.
+        tag(SCAN,"Intent"):"TextAndGraphic",
         tag(SCAN,"XResolution"):str(profile.dpi), tag(SCAN,"YResolution"):str(profile.dpi),
     }
     regions_tag = tag(PWG,"ScanRegions")
@@ -128,7 +131,7 @@ class EsclService:
     Real hardware is not wired in.
     """
 
-    def __init__(self, capture, *, profile=Profile(), clock=time.monotonic):
+    def __init__(self, capture, *, profile=Profile(), clock=time.monotonic, report_jobs=False):
         if not callable(capture):
             raise ValueError("Expected a synthetic capture callback")
         self.capture = capture
@@ -137,6 +140,7 @@ class EsclService:
         self.lock = threading.Lock()
         self.job = None
         self.closed = False
+        self.report_jobs = report_jobs
 
     def _capture(self, job):
         image = None
@@ -192,6 +196,27 @@ class EsclService:
                 add(root,PWG,"Version","2.0")
                 busy = self.job and self.job["state"] in {"capturing","cancelling","ready"}
                 add(root,PWG,"State","Stopped" if getattr(self.capture,"requires_recovery",False) else "Processing" if busy else "Idle")
+                if self.report_jobs:
+                    jobs = add(root,SCAN,"Jobs")
+                    if self.job:
+                        job = self.job
+                        info = add(jobs,SCAN,"JobInfo")
+                        state = job["state"]
+                        job_state, reason = {
+                            "capturing":("Processing","JobScanning"),
+                            "ready":("Processing","JobScanningAndTransferring"),
+                            "delivered":("Completed","JobCompletedSuccessfully"),
+                            "failed":("Aborted","AbortedBySystem"),
+                            "cancelling":("Processing","JobCanceledByUser"),
+                            "cancelled":("Canceled","JobCanceledByUser"),
+                        }[state]
+                        add(info,PWG,"JobUri",ROOT+"/ScanJobs/"+job["id"])
+                        add(info,PWG,"JobUuid",job["id"])
+                        add(info,SCAN,"Age",max(0,int(self.clock()-job["created"])))
+                        add(info,PWG,"ImagesCompleted",int(state in {"ready","delivered"}))
+                        add(info,PWG,"ImagesToTransfer",int(state=="ready"))
+                        add(info,PWG,"JobState",job_state)
+                        add(add(info,PWG,"JobStateReasons"),PWG,"JobStateReason",reason)
                 return Reply(200,xml(root),"text/xml; charset=utf-8")
             if method == "POST" and path == ROOT + "/ScanJobs":
                 if getattr(self.capture,"requires_recovery",False):
@@ -203,7 +228,7 @@ class EsclService:
                 if self.job and (not self.job["done"].is_set() or self.job["state"] == "ready"):
                     return Reply(503,retry_after=1)
                 ident = uuid.uuid4().hex
-                job = {"id":ident,"state":"capturing","expires":self.clock()+JOB_TTL,
+                job = {"id":ident,"state":"capturing","created":self.clock(),"expires":self.clock()+JOB_TTL,
                        "cancel":threading.Event(),"done":threading.Event(),"image":None,
                        "format":content_type}
                 self.job = job

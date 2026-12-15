@@ -162,3 +162,21 @@ contents are not committed. Before exposing this service to macOS,
 restrict access to the intended client/network and test native client
 negotiation, job timing and supported geometry. Additional resolutions
 and grayscale still require physical validation.
+
+## Native macOS trials and interoperability
+A temporary source-IP-gated LAN listener advertised the fixed MG3050 test
+profile. Image Capture discovered it, read capabilities and submitted
+TextAndGraphic intent. Accepting that observed intent and adding optional
+per-job status fields enabled actual document acquisition: two jobs
+returned NextDocument 200, with subsequent 404 end-of-pages and DELETE
+200. The operator confirmed a saved document looked correct. A later
+overview scan returned 500 and retained the ownership marker. The cause
+is not established. The lab was stopped while ownership was uncertain.
+
+See SCANNER_ALTERNATIVES.md for the upstream comparison and the basis for
+accepting transient CHMP status 0x01. The worker now optionally captures
+a bounded stderr prefix and exposes only allowlisted static phase labels;
+no scan contents or raw error text are logged. This is diagnostic evidence
+only, not proof of recovery. The LAN lab is manual, temporary, IP-gated,
+and HTTP without client authentication or encryption; it is not the final
+production service.

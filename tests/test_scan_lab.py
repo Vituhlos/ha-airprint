@@ -30,6 +30,11 @@ class ScanLabTests(unittest.TestCase):
         self.assertEqual(device.reads, 1 + p.MAX_EMPTY_RETRIES)
         self.assertFalse(device.job or device.session)
 
+    def test_preparing_status_is_transient(self):
+        device = VirtualScanner("preparing")
+        self.assertEqual(self.execute(device), IMAGE)
+        self.assertFalse(device.job or device.session)
+
     def test_offline(self):
         device = VirtualScanner("offline")
         with self.assertRaises(TimeoutError):

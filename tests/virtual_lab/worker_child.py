@@ -9,6 +9,10 @@ mode = sys.argv[1]
 if mode == "success":
     assert not os.environ.get("SUPERVISOR_TOKEN")
     sys.stdout.buffer.write(JPEG)
+elif mode == "diagnostic":
+    print("PBAS_STAGE image",file=sys.stderr)
+    print("untrusted private string",file=sys.stderr)
+    raise SystemExit(4)
 elif mode == "failure":
     raise SystemExit(4)
 elif mode == "malformed":
