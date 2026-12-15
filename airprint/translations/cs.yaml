@@ -1,0 +1,19 @@
+configuration:
+  printers:
+    name: Tiskárny
+    description: Spravují se v Nastavení → Zařízení a služby → AirPrint. Ruční změny zde budou přepsány.
+  networks:
+    name: Sítě s povoleným tiskem
+    description: >-
+      Další sítě, ze kterých lze tisknout, ve formátu CIDR (například podsíť VPN
+      192.168.3.0/24). Domácí síť má přístup vždy. Tyto sítě mohou tisknout,
+      nikoli spravovat tiskový server. Firewall směrovače musí povolit přístup na port 631.
+  cups_admin_password:
+    name: Heslo správce CUPS
+    description: Nepovinné heslo uživatele print (alespoň 12 znaků). Prázdné pole účet deaktivuje. Ke správě používejte HTTPS.
+  log_level:
+    name: Úroveň protokolování CUPS
+    description: Výchozí úroveň je warn. Úrovně info a debug mohou v místních protokolech odhalit metadata dokumentů; zapínejte je pouze při diagnostice.
+  driver_overrides:
+    name: Ruční nastavení ovladačů
+    description: Nepovinné pokročilé nastavení. Zadejte stávající identifikátor zařízení, přesný identifikátor nainstalovaného PPD ovladače CUPS a URI typu socket, IPP, IPPS nebo LPD. Neplatné nastavení nepovede k automatické volbě jiného ovladače.

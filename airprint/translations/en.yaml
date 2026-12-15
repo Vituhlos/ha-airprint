@@ -2,3 +2,19 @@ configuration:
   printers:
     name: Printers
     description: Managed in Settings → Devices & Services → AirPrint. Anything changed here is overwritten.
+  networks:
+    name: Networks allowed to print
+    description: >-
+      Other networks that may print, as CIDR (for example a VPN subnet,
+      192.168.3.0/24). The home network always may. They can print, not
+      administer the print server, and your router's firewall must let them
+      reach port 631.
+  cups_admin_password:
+    name: CUPS administrator password
+    description: Optional password for user print (at least 12 characters). Empty disables this account. Use HTTPS for administration.
+  log_level:
+    name: CUPS log level
+    description: Warn is the default. Info or debug may expose document metadata in local logs; enable only for troubleshooting.
+  driver_overrides:
+    name: Manual driver overrides
+    description: Optional advanced overrides. Use the existing device identifier, exact installed CUPS PPD ID, and explicit socket, IPP, IPPS or LPD URI. An invalid override will not silently choose another driver.

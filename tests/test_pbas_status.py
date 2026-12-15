@@ -42,7 +42,7 @@ class PrinterStateTests(unittest.TestCase):
         for path in (COMP / "strings.json", COMP / "translations/en.json", COMP / "translations/cs.json"):
             with self.subTest(path=path):
                 data = json.loads(path.read_text())
-                self.assertEqual(set(data["entity"]["sensor"]["printer_status"]["state"]), expected)
+                self.assertEqual(set(data["entity"]["sensor"]["status"]["state"]), expected)
 
     def test_all_python_parses(self):
         for path in COMP.glob("*.py"):

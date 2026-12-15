@@ -1,7 +1,165 @@
 {
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "confirm": {
+        "title": "Přidat tiskárnu",
+        "data": {
+          "name": "Název",
+          "device": "Tiskárna",
+          "location": "Umístění",
+          "icon": "Ikona"
+        },
+        "data_description": {
+          "name": "Název tiskárny. Výchozí: {default}",
+          "device": "IP adresa tiskárny, například 192.168.1.50.",
+          "location": "Umístění tiskárny (nepovinné).",
+          "icon": "Zobrazuje se před názvem."
+        },
+        "description": "{found}"
+      },
+      "user": {
+        "title": "AirPrint",
+        "description": "Zadejte adresu zařízení, na kterém běží aplikace AirPrint. Pokud běží na tomto Home Assistantu, ponechte 127.0.0.1.",
+        "data": {
+          "host": "Hostitel",
+          "port": "Port"
+        }
+      },
+      "driver": {
+        "title": "Tiskárna {name} potřebuje ovladač",
+        "description": "Pro tiskárnu **{name}** není dostupný ovladač, proto zatím nemůže tisknout.\n\nVětšinu tiskáren lze rozpoznat automaticky; tato potřebuje ovladač od výrobce. Vložte odkaz na soubor `.deb`, `.ppd` nebo archiv výrobce `.tar.gz`.\n\nPole můžete ponechat prázdné a ovladač přidat později: v Nastavení → Zařízení a služby → AirPrint vyberte ozubené kolo ⚙️ u tiskárny a vložte odkaz do pole **URL souboru ovladače**.",
+        "data": {
+          "driver": "URL souboru ovladače",
+          "driver_sha256": "Kontrolní součet SHA-256 ovladače"
+        },
+        "data_description": {
+          "driver": "Přímý odkaz na soubor ovladače. Pokud můžete, hostujte jej sami – odkazy výrobců mohou po aktualizaci přestat fungovat.",
+          "driver_sha256": "Nepovinný kontrolní součet SHA-256. Soubor s neodpovídajícím součtem se nenainstaluje. Při výměně souboru zadejte nový součet."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "AirPrint je již nastaven."
+    },
+    "error": {
+      "driver_https": "Použijte odkaz https://. Ovladač se instaluje s plnými oprávněními, proto jej nelze stahovat přes nezabezpečené HTTP.",
+      "driver_file": "Zadejte přímý odkaz na soubor ovladače s příponou .deb, .ppd, .ppd.gz, .tar.gz nebo .tgz.",
+      "driver_sha256": "SHA-256 obsahuje 64 znaků 0–9 a a–f. Získáte jej příkazem `sha256sum` nad souborem.",
+      "driver_sha256_addon": "Pro ověřování SHA-256 aktualizujte aplikaci AirPrint na verzi této integrace (Nastavení → Aplikace → AirPrint → Aktualizovat), nebo pole zatím ponechte prázdné."
+    }
+  },
+  "config_subentries": {
+    "printer": {
+      "title": "Tiskárna",
+      "entry_type": "Tiskárna",
+      "initiate_flow": {
+        "user": "Přidat tiskárnu",
+        "reconfigure": "Upravit tiskárnu"
+      },
+      "step": {
+        "user": {
+          "title": "Přidat tiskárnu",
+          "data": {
+            "name": "Název",
+            "device": "Tiskárna",
+            "location": "Umístění",
+            "icon": "Ikona"
+          },
+          "data_description": {
+            "name": "Název tiskárny. Výchozí: {default}",
+            "device": "IP adresa tiskárny, například 192.168.1.50.",
+            "location": "Umístění tiskárny (nepovinné).",
+            "icon": "Zobrazuje se před názvem."
+          },
+          "description": "{found}"
+        },
+        "reconfigure": {
+          "title": "Upravit tiskárnu",
+          "data": {
+            "name": "Název",
+            "device": "Tiskárna",
+            "location": "Umístění",
+            "icon": "Ikona",
+            "driver": "URL souboru ovladače",
+            "driver_sha256": "Kontrolní součet SHA-256 ovladače"
+          },
+          "data_description": {
+            "name": "Název tiskárny. Výchozí: {default}",
+            "device": "Tiskárna v místní síti, na kterou se má tisknout.",
+            "location": "Umístění tiskárny (nepovinné).",
+            "icon": "Zobrazuje se před názvem.",
+            "driver": "Potřebné pouze tehdy, pokud se nepodařilo automaticky najít ovladač. Nepovinné.",
+            "driver_sha256": "Nepovinný kontrolní součet SHA-256. Soubor s neodpovídajícím součtem se nenainstaluje. Při výměně souboru zadejte nový součet."
+          }
+        },
+        "driver": {
+          "title": "Tiskárna {name} potřebuje ovladač",
+          "description": "Pro tiskárnu **{name}** není dostupný ovladač, proto zatím nemůže tisknout.\n\nVětšinu tiskáren lze rozpoznat automaticky; tato potřebuje ovladač od výrobce. Vložte odkaz na soubor `.deb`, `.ppd` nebo archiv výrobce `.tar.gz`.\n\nPole můžete ponechat prázdné a ovladač přidat později: v Nastavení → Zařízení a služby → AirPrint vyberte ozubené kolo ⚙️ u tiskárny a vložte odkaz do pole **URL souboru ovladače**.",
+          "data": {
+            "driver": "URL souboru ovladače",
+            "driver_sha256": "Kontrolní součet SHA-256 ovladače"
+          },
+          "data_description": {
+            "driver": "Přímý odkaz na soubor ovladače. Pokud můžete, hostujte jej sami – odkazy výrobců mohou po aktualizaci přestat fungovat.",
+            "driver_sha256": "Nepovinný kontrolní součet SHA-256. Soubor s neodpovídajícím součtem se nenainstaluje. Při výměně souboru zadejte nový součet."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Tiskárna byla aktualizována.",
+        "already_configured": "Tato tiskárna je již nastavena."
+      },
+      "error": {
+        "driver_https": "Použijte odkaz https://. Ovladač se instaluje s plnými oprávněními, proto jej nelze stahovat přes nezabezpečené HTTP.",
+        "driver_file": "Zadejte přímý odkaz na soubor ovladače s příponou .deb, .ppd, .ppd.gz, .tar.gz nebo .tgz.",
+        "driver_sha256": "SHA-256 obsahuje 64 znaků 0–9 a a–f. Získáte jej příkazem `sha256sum` nad souborem.",
+        "driver_sha256_addon": "Pro ověřování SHA-256 aktualizujte aplikaci AirPrint na verzi této integrace (Nastavení → Aplikace → AirPrint → Aktualizovat), nebo pole zatím ponechte prázdné."
+      }
+    }
+  },
+  "issues": {
+    "no_driver": {
+      "title": "Tiskárna {name} potřebuje ovladač",
+      "fix_flow": {
+        "step": {
+          "driver": {
+            "title": "Přidat ovladač pro {name}",
+            "description": "Home Assistant nemá ovladač pro **{name}**, proto tiskárna nemůže tisknout.\n\nVětšinu tiskáren lze rozpoznat automaticky; tato potřebuje ovladač od výrobce. Vložte odkaz na soubor `.deb`, `.ppd` nebo archiv výrobce `.tar.gz`. Aplikace se restartuje a nainstaluje ovladač.",
+            "data": {
+              "driver": "URL souboru ovladače",
+              "driver_sha256": "Kontrolní součet SHA-256 ovladače"
+            },
+            "data_description": {
+              "driver": "Přímý HTTPS odkaz na soubor ovladače. Pokud můžete, hostujte jej sami – odkazy výrobců mohou po aktualizaci přestat fungovat.",
+              "driver_sha256": "Nepovinný kontrolní součet SHA-256. Soubor s neodpovídajícím součtem se nenainstaluje. Při výměně souboru zadejte nový součet."
+            }
+          }
+        },
+        "error": {
+          "driver_https": "Použijte odkaz https://. Ovladač se instaluje s plnými oprávněními, proto jej nelze stahovat přes nezabezpečené HTTP.",
+          "driver_file": "Zadejte přímý odkaz na soubor ovladače s příponou .deb, .ppd, .ppd.gz, .tar.gz nebo .tgz.",
+          "driver_required": "Vložte odkaz na soubor ovladače.",
+          "driver_sha256": "SHA-256 obsahuje 64 znaků 0–9 a a–f. Získáte jej příkazem `sha256sum` nad souborem.",
+          "driver_sha256_addon": "Pro ověřování SHA-256 aktualizujte aplikaci AirPrint na verzi této integrace (Nastavení → Aplikace → AirPrint → Aktualizovat), nebo pole zatím ponechte prázdné."
+        },
+        "abort": {
+          "printer_removed": "Tato tiskárna již není nastavena."
+        }
+      }
+    }
+  },
   "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Dostupnost"
+      },
+      "problem": {
+        "name": "Porucha"
+      }
+    },
     "sensor": {
-      "printer_status": {
+      "status": {
         "name": "Stav tiskárny",
         "state": {
           "no_driver": "Chybí ovladač",
@@ -18,6 +176,21 @@
           "paper_low": "Málo papíru",
           "ink_low": "Málo inkoustu"
         }
+      },
+      "jobs": {
+        "name": "Tisková fronta"
+      },
+      "toner": {
+        "name": "Toner"
+      },
+      "pages": {
+        "name": "Počet vytištěných stran"
+      },
+      "canon_black": {
+        "name": "Černý inkoust"
+      },
+      "canon_color": {
+        "name": "Barevný inkoust"
       }
     }
   }

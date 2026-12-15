@@ -2,42 +2,85 @@
 set -uo pipefail
 
 QUEUES=/tmp/airprint-queues
-NOTIFIED=/tmp/airprint-notified
 STATUS=/srv/status.json
-CORE=http://supervisor/core/api
-INTERVAL=60
 
-touch "${NOTIFIED}"
+# Print jobs are counted every TICK seconds, so a job for a switched-off printer
+# shows up fast (an automation can switch it on). The full scan - mDNS discovery,
+# SNMP, driver matching - is slower and runs every SCAN_EVERY ticks.
+TICK=15
+SCAN_EVERY=4
 
-notify() {
-	curl -sS -o /dev/null -m 10 \
-		-H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
-		-H "Content-Type: application/json" \
-		-X POST -d "$(jq -nc --arg t "$1" --arg m "$2" --arg i "airprint_$3" \
-			'{title:$t, message:$m, notification_id:$i}')" \
-		"${CORE}/services/persistent_notification/create" || true
+# SNMP objects read in one request per printer.
+OID_UPTIME=.1.3.6.1.2.1.1.3.0
+OID_SUPPLY=.1.3.6.1.2.1.43.11.1.1.6.1.1
+OID_CAPACITY=.1.3.6.1.2.1.43.11.1.1.8.1.1
+OID_LEVEL=.1.3.6.1.2.1.43.11.1.1.9.1.1
+OID_PAGES=.1.3.6.1.2.1.43.10.2.1.4.1.1
+
+# shellcheck source=match.sh
+. /match.sh
+
+# Notifications are sent by the integration now: the add-on holds no Home
+# Assistant API access. The list of those it sent is no longer needed.
+rm -f /data/airprint-notified
+
+# Logged once per add-on start, not every scan.
+declare -A LOGGED=()
+
+log_once() {
+	local key=$1
+	shift
+	[ -n "${LOGGED[${key}]:-}" ] && return 0
+	LOGGED["${key}"]=1
+	echo "[airprint] $*"
 }
 
-dismiss() {
-	curl -sS -o /dev/null -m 10 \
-		-H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
-		-H "Content-Type: application/json" \
-		-X POST -d "$(jq -nc --arg i "airprint_$1" '{notification_id:$i}')" \
-		"${CORE}/services/persistent_notification/dismiss" || true
+PRINTERS="[]"
+DISCOVERED="[]"
+SLUG=""
+
+# Last address seen per device. A sleeping printer sometimes misses an mDNS
+# browse; it still answers SNMP at its last address, so it stays Online.
+declare -A KNOWN_HOSTS=()
+declare -A QUEUE_URIS=()
+
+# Devices that answered SNMP since the add-on started. Only for these is
+# silence evidence of a problem: a printer without SNMP never answers at all.
+declare -A SNMP_SEEN=()
+
+# GET from the Supervisor API. The token goes to curl through a file
+# descriptor, never as an argument: any process can read another's arguments
+# (/proc/<pid>/cmdline), including the print filters, which run as lp and
+# parse jobs from anyone on the network.
+supervisor_get() {
+	curl -sS -m 10 -H @<(printf 'Authorization: Bearer %s\n' "${SUPERVISOR_TOKEN}") \
+		"http://supervisor$1" 2>/dev/null
 }
 
-snmp() {
-	snmpget -v1 -c public -t 2 -r 0 -Oqv "$1" "$2" 2>/dev/null | tr -d '"'
+# All status objects in one request. -On prints "OID value" per line, so an
+# object the printer lacks is just missing (SNMPv1 retries without it).
+snmp_status() {
+	snmpget -v1 -c public -t 2 -r 0 -Oqnt "$1" \
+		"${OID_UPTIME}" "${OID_SUPPLY}" "${OID_CAPACITY}" "${OID_LEVEL}" "${OID_PAGES}" 2>/dev/null
 }
 
-alive() {
-	[ -n "$(snmp "$1" 1.3.6.1.2.1.1.3.0)" ]
+# Only known, bounded numeric values are percentages. Printer MIB uses
+# negative sentinel values for unknown/unavailable supply levels.
+supply_percent() {
+	local level=$1 capacity=$2
+	if [[ "$level" =~ ^(0|[1-9][0-9]{0,8})$ && "$capacity" =~ ^[1-9][0-9]{0,8}$ ]] &&
+		(( level <= capacity )); then
+		printf '%s\n' "$((level * 100 / capacity))"
+	else
+		printf 'null\n'
+	fi
 }
 
 error_reasons() {
 	local hex
-	hex=$(snmpget -v1 -c public -t 2 -r 0 -Oqvx "$1" 1.3.6.1.2.1.25.3.5.1.2.1 2>/dev/null | tr -cd '0-9A-Fa-f')
-	[ -n "${hex}" ] || return 0
+	hex=$(snmpget -v1 -c public -t 2 -r 0 -Oqvx "$1" 1.3.6.1.2.1.25.3.5.1.2.1 2>/dev/null) || return 0
+	hex=$(printf '%s' "${hex}" | tr -d '[:space:]"')
+	[[ "${hex}" =~ ^([0-9A-Fa-f]{2})+$ ]] || return 0
 
 	local bits=$((16#${hex:0:2}))
 	local reasons=()
@@ -54,126 +97,181 @@ error_reasons() {
 	printf '%s\n' "${reasons[@]}"
 }
 
-resolve() {
-	case "$1" in
+# Waiting jobs per queue, as JSON: {"Drucker_B_ro": 1}. One lpstat for all queues.
+job_counts() {
+	lpstat -o 2>/dev/null |
+		awk '{ sub(/-[0-9]+$/, "", $1); n[$1]++ } END { for (q in n) print q "\t" n[q] }' |
+		jq -Rn '[inputs | split("\t") | {(.[0]): (.[1] | tonumber)}] | add // {}'
+}
+
+# Resolve discovered identity or direct IPv4/hostname transport.
+host_of() {
+	local device=$1 found=$2
+	case "${device}" in
 	dnssd://*)
-		local service=${1#dnssd://}
-		service=${service%%._*}
-		timeout 6 avahi-browse -rtp _pdl-datastream._tcp 2>/dev/null |
-			AIRPRINT_SERVICE="${service}" \
-			awk -F';' '$1 == "=" && $3 == "IPv4" && $4 == ENVIRON["AIRPRINT_SERVICE"] { print $8 "\t" $9; exit }'
+		printf '%s' "${found}" | jq -r --arg d "${device}" '.[] | select(.device == $d) | .address' | head -1
 		;;
-	socket://*)
-		local hostport=${1#socket://}
-		hostport=${hostport%%/*}
-		local port=${hostport##*:}
-		[ "${port}" = "${hostport}" ] && port=9100
-		printf '%s\t%s\n' "${hostport%%:*}" "${port}"
+	socket://*|lpd://*|ipp://*|ipps://*)
+		local authority=${device#*://}
+		authority=${authority%%/*}
+		[[ "$authority" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]] && printf '%s' "${authority%%:*}"
 		;;
 	esac
 }
 
-if [ -n "${AIRPRINT_RESOLVE_TEST:-}" ]; then
-	resolve "${AIRPRINT_RESOLVE_TEST}"
-	exit 0
-fi
+# Direct transports require positive reachability evidence. Never open
+# raw port 9100 or the LPD port for a diagnostic check.
+direct_reachable() {
+	local uri=$1 host=$2
+	[ -n "$host" ] || return 1
+	case "$uri" in
+	ipp://*|ipps://*) timeout 5 python3 /ipp-probe.py check "$uri" >/dev/null 2>&1 ;;
+	socket://*|lpd://*)
+		timeout 5 python3 /ipp-probe.py check "ipp://$host/ipp/print" >/dev/null 2>&1 ||
+			timeout 3 ping -n -c 1 -W 1 -- "$host" >/dev/null 2>&1
+		;;
+	*) return 1 ;;
+	esac
+}
 
-while true; do
+snmp_answered() {
+	local uptime
+	uptime=$(snmp_value "$1" "${OID_UPTIME}")
+	[[ "$uptime" =~ ^[0-9]+$ ]]
+}
+
+advertised() {
+	case "$1" in
+	socket://*|lpd://*|ipp://*|ipps://*) echo false ;;
+	*) [ -n "$2" ] && echo true || echo false ;;
+	esac
+}
+
+# printer_state DEVICE ADVERTISED ANSWERED -> sets ONLINE and PROBLEM.
+# ANSWERED is true when SNMP sysUpTime answered this scan.
+printer_state() {
+	local device=$1 advertised=$2 answered=$3 reachable=${4:-false}
+	if [ "${answered}" = "true" ]; then
+		SNMP_SEEN["${device}"]=1
+		ONLINE=true
+		PROBLEM=false
+	elif [ "${reachable}" = "true" ]; then
+		ONLINE=true
+		PROBLEM=false
+	elif [ "${advertised}" = "true" ] && [ -n "${SNMP_SEEN["${device}"]:-}" ]; then
+		# Answered SNMP before, still on the network, silent now: stuck or
+		# showing an error.
+		ONLINE=true
+		PROBLEM=true
+	elif [ "${advertised}" = "true" ]; then
+		# No SNMP agent (or it is off): the advert is all we know.
+		ONLINE=true
+		PROBLEM=false
+	else
+		ONLINE=false
+		PROBLEM=false
+	fi
+}
+
+scan() {
+	local found configured="" jobs_by_queue
+	local QUEUE DEVICE LABEL LOCATION DRIVER MATCH URI HOST ADVERTISED SNMP ANSWERED REACHABLE TRANSPORT ONLINE PROBLEM JOBS MODEL
+	local TONER SUPPLY SUPPLIES PAGES REASONS LEVEL CAPACITY COUNT ROW SERVICE
+
+	found=$(/discover.sh)
+	jobs_by_queue=$(job_counts)
 	PRINTERS="[]"
-	CONFIGURED=""
-	FOUND=$(/discover.sh)
 
 	: > "${QUEUES}.next"
 
-	while IFS=$'\t' read -r QUEUE DEVICE LABEL LOCATION DRIVER; do
+	while IFS="${SEP}" read -r QUEUE DEVICE LABEL LOCATION DRIVER; do
 		[ -n "${QUEUE}" ] || continue
-		CONFIGURED="${CONFIGURED} ${DEVICE}"
+		configured="${configured} ${DEVICE}"
 		LOCATION=${LOCATION:-}
 		DRIVER=${DRIVER:-}
 
+		# The one place queues are created: at start (run.sh only lists the
+		# printers) and whenever a printer that had no driver gets one.
 		if [ -z "${DRIVER}" ]; then
-			MATCH=$(printf '%s' "${FOUND}" | jq -r --arg d "${DEVICE}" '.[] | select(.device == $d) | .driver // ""' | head -1)
-			if [ -n "${MATCH}" ] && /queue.sh "${QUEUE}" "${DEVICE}" "${LABEL}" "${LOCATION}" "${MATCH}"; then
-				echo "[airprint] ${LABEL}: driver ${MATCH} -> queue created"
+			IFS="${SEP}" read -r MATCH URI < <(match "${found}" "${DEVICE}" "${QUEUE}")
+			if [ -z "${MATCH}" ]; then
+				log_once "nodriver_${QUEUE}" "${LABEL}: no driver matched yet - will keep trying"
+			elif /queue.sh "${QUEUE}" "${URI}" "${LABEL}" "${LOCATION}" "${MATCH}"; then
+				echo "[airprint] ${LABEL}: driver ${MATCH} -> queue created (${URI})"
 				DRIVER=${MATCH}
+				QUEUE_URIS["${QUEUE}"]=${URI}
+			else
+				log_once "noqueue_${QUEUE}" "${LABEL}: could not create the print queue - will keep trying"
 			fi
 		fi
 
-		printf '%s\t%s\t%s\t%s\t%s\n' "${QUEUE}" "${DEVICE}" "${LABEL}" "${LOCATION}" "${DRIVER}" >> "${QUEUES}.next"
+		row "${QUEUE}" "${DEVICE}" "${LABEL}" "${LOCATION}" "${DRIVER}" >> "${QUEUES}.next"
 
-		IFS=$'\t' read -r HOST _ < <(resolve "${DEVICE}")
-
-		if [ -z "${HOST:-}" ]; then
-			ONLINE=false
-			PROBLEM=false
-			HOST=""
-		elif alive "${HOST}"; then
-			ONLINE=true
-			PROBLEM=false
+		# The monitor can restart independently of CUPS. Recover the actual
+		# queue URI from the local scheduler rather than losing overrides.
+		if [ -n "$DRIVER" ] && [ -z "${QUEUE_URIS["$QUEUE"]:-}" ]; then
+			QUEUE_URIS["$QUEUE"]=$(LC_ALL=C lpstat -v "$QUEUE" 2>/dev/null | sed -n 's/^device for [^:]*: //p' | head -1)
+		fi
+		TRANSPORT=${QUEUE_URIS["${QUEUE}"]:-${DEVICE}}
+		HOST=$(host_of "${TRANSPORT}" "${found}")
+		# A discovery-derived encoded Bonjour URI may differ from its identity.
+		if [[ "$TRANSPORT" == dnssd://* ]]; then HOST=$(host_of "$DEVICE" "$found"); fi
+		ADVERTISED=$(advertised "${TRANSPORT}" "${HOST}")
+		if [ -n "${HOST}" ]; then
+			KNOWN_HOSTS["${DEVICE}"]=${HOST}
 		else
-			ONLINE=true
-			PROBLEM=true
+			HOST=${KNOWN_HOSTS["${DEVICE}"]:-}
 		fi
 
-		JOBS=$(lpstat -o "${QUEUE}" 2>/dev/null | grep -c . || true)
-		MODEL=$(printf '%s' "${FOUND}" | jq -r --arg d "${DEVICE}" '.[] | select(.device == $d) | .name' | head -1)
+		SNMP=""
+		[ -n "${HOST}" ] && SNMP=$(snmp_status "${HOST}")
+
+		ANSWERED=false
+		snmp_answered "$SNMP" && ANSWERED=true
+		REACHABLE=false
+		if [ "$ANSWERED" = false ] && direct_reachable "$TRANSPORT" "$HOST"; then REACHABLE=true; fi
+		printer_state "${DEVICE}" "${ADVERTISED}" "${ANSWERED}" "${REACHABLE}"
+
+		JOBS=$(printf '%s' "${jobs_by_queue}" | jq --arg q "${QUEUE}" '.[$q] // 0')
+		MODEL=$(printf '%s' "${found}" | jq -r --arg d "${DEVICE}" '.[] | select(.device == $d) | .name' | head -1)
+		[ -n "$MODEL" ] || MODEL=$(printf '%s' "$found" | jq -r --arg h "$HOST" '.[] | select(.address == $h) | .name' | head -1)
 
 		TONER=null
 		SUPPLY=""
+		SUPPLIES="[]"
 		PAGES=null
 		REASONS="[]"
 
-		if [ -n "${HOST}" ]; then
-			SUPPLY=$(snmp "${HOST}" 1.3.6.1.2.1.43.11.1.1.6.1.1)
-			LEVEL=$(snmp "${HOST}" 1.3.6.1.2.1.43.11.1.1.9.1.1)
-			CAPACITY=$(snmp "${HOST}" 1.3.6.1.2.1.43.11.1.1.8.1.1)
-			COUNT=$(snmp "${HOST}" 1.3.6.1.2.1.43.10.2.1.4.1.1)
+		# Only a printer that answered: another SNMP read of one without an
+		# agent would just wait out its timeout every scan.
+		if [ "${ANSWERED}" = "true" ]; then
+			SUPPLY=$(snmp_value "${SNMP}" "${OID_SUPPLY}")
+			LEVEL=$(snmp_value "${SNMP}" "${OID_LEVEL}")
+			CAPACITY=$(snmp_value "${SNMP}" "${OID_CAPACITY}")
+			COUNT=$(snmp_value "${SNMP}" "${OID_PAGES}")
 
-			if [ -n "${LEVEL}" ] && [ -n "${CAPACITY}" ] && [ "${CAPACITY}" -gt 0 ] 2>/dev/null; then
-				TONER=$((LEVEL * 100 / CAPACITY))
-			fi
+			TONER=$(supply_percent "${LEVEL}" "${CAPACITY}")
 			[ -n "${COUNT}" ] && [ "${COUNT}" -ge 0 ] 2>/dev/null && PAGES=${COUNT}
 
 			REASONS=$(error_reasons "${HOST}" | jq -Rc '[., inputs] | map(select(length > 0))' 2>/dev/null || echo '[]')
 			[ -n "${REASONS}" ] || REASONS="[]"
 		fi
 
+		if [ "${ONLINE}" = "true" ] && [ -n "${HOST}" ]; then
+			SUPPLIES=$(timeout 10 python3 /supplies.py "${HOST}" "${MODEL:-${LABEL}}" "${ANSWERED}" 2>/dev/null) || SUPPLIES="[]"
+			printf '%s' "${SUPPLIES}" | jq -e 'type == "array"' >/dev/null 2>&1 || SUPPLIES="[]"
+			# Preserve the legacy toner sensor when the Brother fallback has a value.
+			if [ "${TONER}" = null ]; then
+				TONER=$(printf '%s' "${SUPPLIES}" | jq -c '[.[] | select(.source == "brother_private_snmp") | .level][0] // null')
+			fi
+		fi
+
 		PRINTERS=$(printf '%s' "${PRINTERS}" | jq -c \
 			--arg id "${QUEUE}" --arg device "${DEVICE}" --arg name "${LABEL}" --arg host "${HOST}" \
 			--arg model "${MODEL}" --arg supply "${SUPPLY}" --arg driver "${DRIVER}" \
 			--argjson online "${ONLINE}" --argjson problem "${PROBLEM}" --argjson jobs "${JOBS}" \
-			--argjson toner "${TONER}" --argjson pages "${PAGES}" --argjson reasons "${REASONS}" \
-			'. + [{id:$id, device:$device, name:$name, model:$model, driver:$driver, host:$host, online:$online, problem:$problem, jobs:$jobs, toner:$toner, supply:$supply, pages:$pages, reasons:$reasons}]')
-
-		if [ -n "${DRIVER}" ]; then
-			if grep -qx "nodriver_${QUEUE}" "${NOTIFIED}"; then
-				sed -i "/^nodriver_${QUEUE}$/d" "${NOTIFIED}"
-				dismiss "nodriver_${QUEUE}"
-			fi
-		elif [ -n "${MODEL}" ]; then
-			if ! grep -qx "nodriver_${QUEUE}" "${NOTIFIED}"; then
-				echo "nodriver_${QUEUE}" >> "${NOTIFIED}"
-				notify "Printer needs a driver" \
-					"**${LABEL}** has no driver, so it cannot print. Add one in the AirPrint add-on's **Drivers** option — see the [README](https://github.com/aaronfagan/ha-airprint#drivers)." \
-					"nodriver_${QUEUE}"
-			fi
-		fi
-
-		if [ "${PROBLEM}" = "true" ] && [ "${JOBS}" -gt 0 ]; then
-			if ! grep -qx "stuck_${QUEUE}" "${NOTIFIED}"; then
-				echo "stuck_${QUEUE}" >> "${NOTIFIED}"
-				WHY=$(printf '%s' "${REASONS}" | jq -r 'join(", ")')
-				[ -n "${WHY}" ] || WHY="It is usually out of paper, jammed, or showing an error"
-				notify "Printer not accepting jobs" \
-					"**${LABEL}** is refusing print jobs and ${JOBS} job(s) are waiting. ${WHY}." \
-					"stuck_${QUEUE}"
-			fi
-		elif [ "${PROBLEM}" = "false" ]; then
-			if grep -qx "stuck_${QUEUE}" "${NOTIFIED}"; then
-				sed -i "/^stuck_${QUEUE}$/d" "${NOTIFIED}"
-				dismiss "stuck_${QUEUE}"
-			fi
-		fi
+			--argjson toner "${TONER}" --argjson supplies "${SUPPLIES}" --argjson pages "${PAGES}" --argjson reasons "${REASONS}" \
+			'. + [{id:$id, device:$device, name:$name, model:$model, driver:$driver, host:$host, online:$online, problem:$problem, jobs:$jobs, toner:$toner, supply:$supply, supplies:$supplies, pages:$pages, reasons:$reasons}]')
 	done < "${QUEUES}"
 
 	mv "${QUEUES}.next" "${QUEUES}"
@@ -183,27 +281,51 @@ while true; do
 	while read -r ROW; do
 		[ -n "${ROW}" ] || continue
 		DEVICE=$(printf '%s' "${ROW}" | jq -r '.device')
-		NAME=$(printf '%s' "${ROW}" | jq -r '.name')
 
-		case " ${CONFIGURED} " in
+		case " ${configured} " in
 		*" ${DEVICE} "*) continue ;;
 		esac
 
+		# Same Bonjour name as a configured printer, another service type: the
+		# same printer. While it switches off, its _pdl-datastream advert goes
+		# first and the _ipp one lingers, which looked like a new IPP-only printer.
+		SERVICE=${DEVICE#dnssd://}
+		SERVICE=${SERVICE%%._*}
+		case " ${configured} " in
+		*"dnssd://${SERVICE}._"*) continue ;;
+		esac
+
 		DISCOVERED=$(printf '%s' "${DISCOVERED}" | jq -c --argjson found "${ROW}" '. + [$found]')
+	done < <(printf '%s' "${found}" | jq -c '.[]')
 
-		ID=$(printf '%s' "${DEVICE}" | tr -cs 'A-Za-z0-9' '_')
-		grep -qx "new_${ID}" "${NOTIFIED}" && continue
-		echo "new_${ID}" >> "${NOTIFIED}"
-		notify "New printer found" \
-			"**${NAME}** is on your network but is not set up. Add it under Settings → Devices & Services → AirPrint." \
-			"new_${ID}"
-	done < <(printf '%s' "${FOUND}" | jq -c '.[]')
+	# The slug never changes while the add-on runs.
+	[ -n "${SLUG}" ] || SLUG=$(supervisor_get /addons/self/info | jq -r '.data.slug // ""')
+}
 
-	SLUG=$(curl -sS -m 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" http://supervisor/addons/self/info 2>/dev/null | jq -r '.data.slug // ""')
+# Between scans only the job counts change.
+refresh_jobs() {
+	PRINTERS=$(printf '%s' "${PRINTERS}" | jq -c --argjson jobs "$(job_counts)" 'map(.jobs = ($jobs[.id] // 0))')
+}
 
-	jq -nc --argjson printers "${PRINTERS}" --argjson discovered "${DISCOVERED}" --arg slug "${SLUG}" \
-		'{printers:$printers, discovered:$discovered, slug:$slug}' > "${STATUS}.tmp"
+# Written only when something changed: most ticks change nothing, and this is
+# the add-on's disk. A failed jq must not replace the feed with an empty file.
+write_status() {
+	local status
+	status=$(jq -nc --argjson printers "${PRINTERS}" --argjson discovered "${DISCOVERED}" --arg slug "${SLUG}" \
+		'{printers:$printers, discovered:$discovered, slug:$slug}') || return 0
+	[ "${status}" = "$(cat "${STATUS}" 2>/dev/null)" ] && return 0
+	printf '%s\n' "${status}" > "${STATUS}.tmp"
 	mv "${STATUS}.tmp" "${STATUS}"
+}
 
-	sleep "${INTERVAL}"
+TICKS=0
+while true; do
+	if [ $((TICKS % SCAN_EVERY)) -eq 0 ]; then
+		scan
+	else
+		refresh_jobs
+	fi
+	write_status
+	TICKS=$((TICKS + 1))
+	sleep "${TICK}"
 done

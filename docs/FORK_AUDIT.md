@@ -146,3 +146,55 @@ Gyang91 vs current upstream has four conflicting paths: add-on configuration, co
 The candidate branch pbas/eval/gyang91 pins Gyang91 1.16.0 for review. The PBAS baseline branch remains separate.
 The empty-location fix in Gyang91 depends on its new match.sh format; port the matching layer as a coherent unit, not an isolated patch.
 The recovered local printer override includes installation-specific IP addresses. It is intentionally excluded from tracked source and needs generalization.
+
+## Candidate integration
+Gyang91 1.16.0 merged into an isolated topic branch with ancestry preserved.
+Retain PBAS polling and enum states, use the newer runtime_data integration API, and preserve the original status entity key and icon mapping.
+The candidate deliberately excludes Gyang91 automated merge/release/pruning workflows. CI is adopted for testing only.
+SNMP sentinel values are rejected and error bitfields are validated before decoding.
+No installation-specific overrides or private configuration are tracked. The live HA version is unchanged.
+
+## Supply diagnostics adaptation
+Swegu commit da8eb38c inspired the multi-supply table parser and dynamic HA
+entities. PBAS preserves the legacy toner field, separates both Printer MIB
+indexes, retains unknown values as null, and adds a bounded MG3000 Remote UI
+read-only adapter. The live MG3000 query worked in a separate test process.
+Swegu's unauthenticated POST control endpoints are not imported. Design an
+authenticated control mechanism before adding print/cancel/refresh buttons.
+No live HA configuration was changed.
+
+## CUPS administration adaptation
+bbc8282's commits deb693e0 and ac00573c provide the basis for scheduler log
+routing and dedicated web administration. PBAS rejects the upstream default
+password, keeps the account disabled until a strong password is configured,
+locks the account before rotating credentials, and requires encrypted access
+to the configuration endpoint. Diagnostic logging defaults to warn.
+Administrative changes use CUPS authentication, not an unauthenticated custom
+HTTP control endpoint. Added local unit tests and isolated CI smoke tests.
+
+## Legacy drivers and explicit transport
+Adapted t75f7mj74n-hash commits 22fede3 and e250418: AMD64 enables i386
+runtime support; archive packages are classified by Debian package metadata,
+not filename, and incompatible architectures are skipped. No proprietary
+Brother packages copied. Brother private SNMP toner is used only for a
+Brother model with one unambiguous black toner row whose level is unknown;
+physical Brother validation remains pending. Escaped Bonjour URI handling
+is already present in the Gyang91 foundation.
+Adapted bbc8282 301f76a manual-driver concept into exact installed PPD and
+explicit socket/IPP/IPPS/LPD transport mapping keyed by existing device
+identity. Invalid/ambiguous overrides fail closed rather than silently
+matching another driver. The option is available in app configuration;
+an HA integration editor and full IPP availability probing remain pending.
+
+## Direct transport monitoring
+Adapted bbc8282 301f76a read-only IPP probing, validating the response
+content type, request ID, status and printer-state attribute. Direct
+transports no longer assume a configured IP means online. Positive SNMP,
+IPP or (for socket/LPD) ICMP evidence is required; an unreachable or
+nonresponding host is reported offline. Raw print ports are not probed.
+Recover the effective queue URI after an independent monitor restart;
+keep the original integration identity. TLS verification remains enabled.
+Devices that reject all these probes may appear offline even if able to
+print; ICMP reachability does not prove a working print service.
+Actual printer migration, IPv6 transport handling, and driverless
+capability selection remain separate work.
