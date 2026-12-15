@@ -71,3 +71,13 @@ Ghostscript validates the PDF when available. They are separate from HA's
 integration tests to avoid adding Pillow as an integration dependency.
 
     python3 -m unittest -v tests.formats_smoke
+
+## Independent AirScan client and DNS-SD
+The Linux client smoke test uses sane-airscan via scanimage and checks a
+decoded 128 x 128 RGB PNM image rather than merely comparing HTTP bytes.
+The Bonjour smoke test publishes the synthetic service on a dedicated
+internal Docker network and runs the same client with discovery enabled and
+no static device configuration. These tests are isolated from the LAN; do not
+run the Bonjour test on the host network. The test image requires sane-airscan,
+sane-utils, avahi-utils, avahi-daemon and dbus. The CI job provisions and
+removes its own network.

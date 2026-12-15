@@ -20,6 +20,8 @@
 - [x] Add an experimental subprocess worker boundary, deadline, and in-memory recovery latch (virtual tests).
 - [x] Add an optional persistent per-device ownership journal and restart regression tests.
 - [x] Add bounded JPEG/PNG/PDF conversion and multi-page PDF export with virtual format tests.
+- [x] Generate AirScan DNS-SD records and verify discovery and image acquisition with an independent SANE client on an isolated network.
+- [ ] Verify native macOS discovery and scanning; select production announcement policy only after hardware validation.
 - [ ] Add manual multi-page collection UI; validate format negotiation with native clients.
 - [ ] Configure production durable storage, verified hardware recovery and least-privilege execution.
 - [ ] Connect the experimental scan sequence to a bounded real CHMP transport after verifying capability/session responses on hardware.

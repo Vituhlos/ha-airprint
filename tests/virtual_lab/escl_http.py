@@ -5,7 +5,7 @@ from airprint.scanner import protocol
 from tests.virtual_lab.device import VirtualScanner
 
 
-def make_server(capture_override=None, *, profile=Profile()):
+def make_server(capture_override=None, *, profile=Profile(), bind="127.0.0.1"):
     def capture(cancel):
         scanner = VirtualScanner()
         image = protocol.scan(scanner.exchange, protocol.ScanSettings(300), job_id="00000042", cancelled=cancel.is_set, sleep=lambda _: None)
@@ -62,4 +62,4 @@ def make_server(capture_override=None, *, profile=Profile()):
             service.close()
             super().server_close()
 
-    return Server(("127.0.0.1",0),Handler)
+    return Server((bind,0),Handler)

@@ -98,3 +98,20 @@ independent validation runs when available in the add-on image.
 Multi-page export does not imply a scanner feeder or automatic consecutive
 physical scans. The GUI workflow for collecting pages manually, hardware
 capability negotiation, and native client compatibility remain pending.
+
+## DNS-SD and independent AirScan client
+The discovery module constructs an Avahi _uscan._tcp advertisement for an
+explicit scanner profile and stable UUID. It does not publish on import or
+at add-on startup. A disposable internal-network lab starts its own D-Bus
+and Avahi, resolves the service using avahi-browse, and verifies the port,
+UUID, resource path and MIME type. An independent sane-airscan client uses
+automatic discovery with no static scanner entry and retrieves the synthetic
+128 x 128 RGB image through the eSCL-to-virtual-CHMP chain. A separate
+loopback test also verifies manually addressed access. Both tests passed on
+the development server. Test packages, container and internal Docker network
+were disposable. CI builds a separate client-test image on AMD64; the
+production image does not gain SANE client packages. This proves one
+independent Linux client can discover and scan with the virtual profile;
+macOS Image Capture, actual hardware and production network policy are not
+yet verified. The current announcement is IPv4, HTTP-only, color, platen,
+and must not be enabled for an unverified hardware profile.

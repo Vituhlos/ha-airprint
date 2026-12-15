@@ -93,7 +93,23 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL \
             --security-opt no-new-privileges -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$PWD:/src:ro" -w /src --entrypoint python3 airprint:test \
-            -m unittest -v tests.test_scan_lab tests.test_print_lab tests.test_escl tests.test_scan_worker tests.escl_smoke tests.worker_smoke tests.test_recovery tests.formats_smoke
+            -m unittest -v tests.test_scan_lab tests.test_print_lab tests.test_escl tests.test_scan_worker tests.escl_smoke tests.worker_smoke tests.test_recovery tests.formats_smoke tests.test_scan_discovery
+
+      - name: Independent SANE AirScan client and DNS-SD (isolated lab)
+        if: matrix.arch == 'amd64'
+        run: |
+          docker build -t airprint:client-test - <<'EOF'
+          FROM airprint:test
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends sane-airscan sane-utils && rm -rf /var/lib/apt/lists/*
+          EOF
+          docker run --rm --network none --security-opt no-new-privileges \
+            -v "$PWD:/src:ro" -w /src --entrypoint python3 airprint:client-test \
+            -m tests.airscan_client_smoke
+          network=$(docker network create --internal pbas-airscan-ci)
+          trap 'docker network rm "$network"' EXIT
+          docker run --rm --network "$network" --security-opt no-new-privileges \
+            -e PBAS_ISOLATED_LAB=1 -v "$PWD:/src:ro" -w /src \
+            --entrypoint sh airprint:client-test -c 'export PBAS_LAB_ADDRESS=$(hostname -i); sh tests/virtual_lab/run_bonjour.sh'
 
   integration:
     name: Integration
