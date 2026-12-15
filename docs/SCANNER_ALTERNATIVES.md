@@ -66,3 +66,15 @@ preview, crop, cancellation, offline behavior, print/scan arbitration,
 and production packaging. No device claim or advertised capability
 without test evidence; no blind unlocking or new hardware scan during
 uncertain ownership.
+
+### Additional ScanGear candidate
+The ThierryHFR/scangearmp2 upstream explicitly describes a GPL SANE
+backend built on Canon binary libraries; libmfp2-canon separates the
+GPL backend from the proprietary runtime. Both list MG3000. The regular
+sane-pixma support table also lists MG3000 USB/Wi-Fi up to 600 DPI,
+but its documented BJNP/MFNP transport did not work in our previous
+network test. These are different implementations, so the alternative
+remains worth testing. No installation or scan has been attempted
+while the physical scanner ownership journal is pending. Use an
+isolated, temporary Linux environment and inspect the actual Canon
+license and architecture support before bundling any dependency.

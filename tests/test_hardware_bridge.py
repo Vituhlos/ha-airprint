@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from airprint.scanner.hardware import MG3050_PROFILE, make_capture
+from airprint.scanner.protocol import ScanSettings, scan_dimensions
 from airprint.scanner.escl import EsclService, validate_settings
 from airprint.scanner.http_adapter import make_http_server
 from tests.test_escl import SETTINGS
@@ -38,6 +39,18 @@ class HardwareBridgeTests(unittest.TestCase):
             self.assertFalse(capture.requires_recovery)
             self.assertEqual(capture.timeout,45)
             self.assertIsNotNone(capture.journal)
+
+    def test_explicit_higher_resolution_worker_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for dpi, timeout in ((150,45),(300,100),(600,165)):
+                capture=make_capture("192.168.1.50",directory,"virtual",
+                                     settings=ScanSettings(dpi,True))
+                self.assertEqual(capture.command[capture.command.index("--dpi")+1],str(dpi))
+                self.assertIn("--grayscale",capture.command)
+                self.assertEqual(capture.timeout,timeout)
+            self.assertEqual(scan_dimensions(ScanSettings(150)),(1248,1753))
+            self.assertEqual(scan_dimensions(ScanSettings(300)),(2496,3507))
+            self.assertEqual(scan_dimensions(ScanSettings(600)),(4960,7015))
 
     def test_hardware_listener_not_exposed(self):
         service=EsclService(lambda cancel: None,profile=MG3050_PROFILE)

@@ -130,7 +130,10 @@ class ProcessCapture:
                             selector.unregister(key.fileobj)
                             continue
                         if key.data == "diagnostic":
-                            diagnostic_data.extend(chunk[:max(0,DIAGNOSTIC_LIMIT-len(diagnostic_data))])
+                            # Keep a rolling tail so late failures survive long scans.
+                            diagnostic_data.extend(chunk)
+                            if len(diagnostic_data)>DIAGNOSTIC_LIMIT:
+                                del diagnostic_data[:-DIAGNOSTIC_LIMIT]
                             continue
                         output.extend(chunk)
                         if len(output) > self.max_bytes:
@@ -161,8 +164,12 @@ class ProcessCapture:
                     process.stderr.close()
                 if self.diagnostic is not None:
                     for line in diagnostic_data.decode("ascii",errors="replace").splitlines():
-                        if line.startswith("PBAS_STAGE ") and line[11:] in DIAGNOSTIC_CODES:
-                            self.last_diagnostic = line[11:]
+                        if line.startswith("PBAS_STAGE "):
+                            code = line[11:]
+                            if code.startswith("failed_") and code[7:] in DIAGNOSTIC_CODES:
+                                self.last_diagnostic = code
+                            elif code in DIAGNOSTIC_CODES and not (self.last_diagnostic or "").startswith("failed_"):
+                                self.last_diagnostic = code
                     if self.last_diagnostic is not None:
                         try:
                             self.diagnostic(self.last_diagnostic)

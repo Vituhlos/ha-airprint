@@ -35,6 +35,14 @@ class ScanLabTests(unittest.TestCase):
         self.assertEqual(self.execute(device), IMAGE)
         self.assertFalse(device.job or device.session)
 
+    def test_failure_callback_precedes_cleanup(self):
+        device=VirtualScanner("bad_status")
+        snapshots=[]
+        with self.assertRaises(p.ScanError):
+            self.execute(device,on_failure=lambda: snapshots.append(tuple(device.commands)))
+        self.assertEqual(snapshots[0][-1],0xda20)
+        self.assertEqual(device.commands[-3:],[0xef20,"end","handshake"])
+
     def test_offline(self):
         device = VirtualScanner("offline")
         with self.assertRaises(TimeoutError):

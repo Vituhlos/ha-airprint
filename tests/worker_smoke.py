@@ -77,6 +77,13 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(capture.last_diagnostic,"image")
         self.assertTrue(capture.requires_recovery)
 
+    def test_original_failure_survives_cleanup_and_long_trace(self):
+        messages=[]
+        capture=worker("diagnostic_cleanup",diagnostic=messages.append)
+        with self.assertRaises(WorkerError):
+            capture(threading.Event())
+        self.assertEqual(messages,["failed_image"])
+
     def test_bad_output_latches(self):
         for mode,limit in (("oversize",128),("malformed",4096),("failure",4096)):
             with self.subTest(mode=mode):

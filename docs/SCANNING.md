@@ -180,3 +180,21 @@ no scan contents or raw error text are logged. This is diagnostic evidence
 only, not proof of recovery. The LAN lab is manual, temporary, IP-gated,
 and HTTP without client authentication or encryption; it is not the final
 production service.
+
+## Higher-resolution laboratory preparation
+The trusted hardware worker now accepts explicit 150/300/600 DPI and
+grayscale laboratory settings. The parameter generator and expected
+raster calculation share the same 32-pixel alignment rule. Full-platen
+expected dimensions are 1248 x 1753, 2496 x 3507, and 4960 x 7015.
+Only 150 DPI RGB is confirmed on MG3050; other dimensions and actual
+grayscale output are hypotheses until decoded on the physical device.
+Per-resolution protocol and process deadlines are bounded separately
+(35/45, 85/100, 145/165 seconds). These are direct worker test settings,
+not yet selectable through eSCL. Native client job expiry and retry
+handling must be adapted before high-resolution advertisement.
+
+Diagnostics preserve an allowlisted failing protocol phase before
+cleanup and retain a bounded rolling stderr tail, rather than losing
+late failures after many status polls. No raw device responses or scan
+contents are logged. New tests reproduce a late failure followed by
+cleanup and verify higher-resolution argument propagation.

@@ -65,9 +65,14 @@ class ScanSettings:
             raise ValueError("Invalid color mode")
 
 
+def scan_dimensions(settings):
+    """Expected full-platen raster, including the observed 32-pixel alignment."""
+    return ((int(210 / 25.4 * settings.dpi) + 31) & ~31,
+            int(297 / 25.4 * settings.dpi))
+
+
 def scan_parameters(settings):
-    width = (int(210 / 25.4 * settings.dpi) + 31) & ~31
-    height = int(297 / 25.4 * settings.dpi)
+    width, height = scan_dimensions(settings)
     data = bytearray(0x38)
     data[:3] = bytes([1, 1, 1])
     struct.pack_into(">HH", data, 8, settings.dpi | 0x8000, settings.dpi | 0x8000)
@@ -110,7 +115,7 @@ def xml_ok(response):
 
 
 def scan(exchange, settings, *, job_id, cancelled=lambda: False,
-         clock=time.monotonic, sleep=time.sleep, deadline_seconds=180):
+         clock=time.monotonic, sleep=time.sleep, deadline_seconds=180, on_failure=lambda: None):
     """Run a bounded experimental A4 job against an injected transport.
 
     No file writes, no automatic retries, no hardware transport exposed here.
@@ -191,6 +196,13 @@ def scan(exchange, settings, *, job_id, cancelled=lambda: False,
             raise ScanError("Image is not framed as JPEG")
         failed = False
         return bytes(image)
+    except Exception:
+        # Capture the failing phase before finally overwrites the trace with cleanup.
+        try:
+            on_failure()
+        except Exception:
+            pass
+        raise
     finally:
         # Cleanup bypasses cancellation and is attempted independently for
         # each confirmed resource. Failed cleanup is never treated as success.

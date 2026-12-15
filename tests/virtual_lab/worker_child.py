@@ -9,6 +9,13 @@ mode = sys.argv[1]
 if mode == "success":
     assert not os.environ.get("SUPERVISOR_TOKEN")
     sys.stdout.buffer.write(JPEG)
+elif mode == "diagnostic_cleanup":
+    for _ in range(500):
+        print("PBAS_STAGE status",file=sys.stderr)
+    print("PBAS_STAGE failed_image",file=sys.stderr)
+    print("PBAS_STAGE abort",file=sys.stderr)
+    print("PBAS_STAGE handshake",file=sys.stderr)
+    raise SystemExit(4)
 elif mode == "diagnostic":
     print("PBAS_STAGE image",file=sys.stderr)
     print("untrusted private string",file=sys.stderr)
