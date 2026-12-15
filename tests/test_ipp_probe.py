@@ -2,9 +2,7 @@
 import importlib.util
 from pathlib import Path
 import struct
-import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 spec = importlib.util.spec_from_file_location("ipp_probe", Path(__file__).resolve().parents[1] / "airprint/ipp-probe.py")
 ipp = importlib.util.module_from_spec(spec)
@@ -30,38 +28,23 @@ class ProbeTests(unittest.TestCase):
             self.assertFalse(ipp.valid_attributes(value))
 
     def test_http_exchange(self):
-        requests = []
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def do_POST(self):
-                requests.append(self.rfile.read(int(self.headers["Content-Length"])))
-                payload, kind = {
-                    "/good": (RESPONSE, "application/ipp"),
-                    "/html": (b"<html>not IPP</html>", "text/html"),
-                    "/empty": (RESPONSE[:8]+b"\x03", "application/ipp"),
-                    "/wrong-id": (struct.pack(">BBHI",1,1,0,9)+STATE, "application/ipp"),
-                    "/error": (struct.pack(">BBHI",1,1,0x0400,1)+STATE, "application/ipp"),
-                }[self.path]
-                self.send_response(200)
-                self.send_header("Content-Type", kind)
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
-
-        with HTTPServer(("127.0.0.1", 0), Handler) as server:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                base = f"ipp://127.0.0.1:{server.server_port}"
-                self.assertTrue(ipp.check(base+"/good"))
-                for path in ("/html","/empty","/wrong-id","/error"):
-                    self.assertFalse(ipp.check(base+path))
-                self.assertTrue(all(request[2:4] == b"\x00\x0b" for request in requests))
-            finally:
-                server.shutdown()
-                thread.join()
+        from unittest.mock import patch, Mock
+        for payload, kind, expected in (
+            (RESPONSE, "application/ipp", True),
+            (b"<html>not IPP</html>", "text/html", False),
+            (RESPONSE[:8]+bytes([3]), "application/ipp", False),
+            (struct.pack(">BBHI",1,1,0,9)+STATE, "application/ipp", False),
+            (struct.pack(">BBHI",1,1,0x0400,1)+STATE, "application/ipp", False),
+        ):
+            with self.subTest(payload=payload), patch.object(ipp.http.client, "HTTPConnection") as factory:
+                connection = factory.return_value
+                response = Mock(status=200)
+                response.getheader.return_value = kind
+                response.read.return_value = payload
+                connection.getresponse.return_value = response
+                self.assertEqual(ipp.check("ipp://192.0.2.10/custom"), expected)
+                self.assertEqual(connection.request.call_args.kwargs["body"][2:4], bytes([0,11]))
+                connection.close.assert_called_once()
 
 
 if __name__ == "__main__":

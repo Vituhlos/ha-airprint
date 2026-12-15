@@ -101,7 +101,9 @@ jobs:
       - name: It must compile
         run: python -m compileall -q custom_components/airprint
       - name: PBAS state and translations
-        run: python tests/test_pbas_status.py
+        run: |
+          python tests/test_pbas_status.py
+          python tests/ipp_probe_smoke.py
 
       - name: Tests
         run: |
