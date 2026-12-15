@@ -44,3 +44,13 @@ HTTP test holds the virtual capture open while independent status, retrieval,
 cancel and new-job requests are made. No production service is started.
 
     python3 -m unittest -v tests.test_scan_worker tests.escl_smoke
+
+## Process worker regression
+The synthetic subprocess suite verifies successful capture and reuse,
+cancellation, hard deadlines, rejection of concurrent work, malformed or
+oversized output, absence of inherited Supervisor credentials, and
+fail-closed eSCL state after a worker failure. A synthetic worker ignores
+SIGTERM to exercise forced termination. Run on Linux in an isolated
+container; the suite is separate from Home Assistant's socket-guarded tests.
+
+    python3 -m unittest -v tests.worker_smoke

@@ -49,3 +49,18 @@ thread cannot be forcibly terminated safely. A process-isolated transport
 with hard deadlines and explicit recovery of uncertain CHMP sessions is
 still required before enabling hardware. Native eSCL client compatibility
 and retry behavior remain unverified.
+
+## Subprocess lifecycle boundary
+The experimental ProcessCapture adapter runs a trusted absolute executable
+without a shell or inherited Supervisor credentials. Its output is bounded
+and collected from a pipe, not persisted as a document. Cancellation or a
+monotonic deadline terminates the child's process group, escalating to
+SIGKILL if needed, and waits for the child. Errors after process creation
+latch an in-memory recovery-required state; eSCL reports Stopped and rejects
+new jobs. This intentionally does not assume that killing a local process
+closed a remote Canon session. There is no automatic reset or hardware
+command configured. Before real deployment, persist uncertain ownership
+across restarts and design an explicit, verified recovery procedure. A
+subprocess is not a privilege sandbox; run the future hardware backend
+with restricted privileges. Actual device capability and session semantics
+remain unverified, and the eSCL virtual image limit remains 1 MiB.

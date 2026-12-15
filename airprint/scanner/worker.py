@@ -1,0 +1,127 @@
+"""Experimental subprocess boundary for scanner capture.
+
+Only trusted, statically configured commands. No shell, no request-supplied
+command line, no inherited Supervisor token, no output files. This is a
+lifecycle boundary, not a privilege sandbox. No real device is wired in.
+"""
+import math
+import os
+import selectors
+import signal
+import subprocess
+import threading
+import time
+
+MAX_IMAGE = 32 * 1024 * 1024
+
+
+class WorkerError(RuntimeError):
+    pass
+
+
+class RecoveryRequired(WorkerError):
+    pass
+
+
+class ProcessCapture:
+    def __init__(self, command, *, timeout=45, grace=1, max_bytes=MAX_IMAGE):
+        if not isinstance(command, (list, tuple)) or not command or any(
+                not isinstance(arg, str) or not arg or "\x00" in arg for arg in command):
+            raise ValueError("Invalid trusted command")
+        if not os.path.isabs(command[0]):
+            raise ValueError("Executable must be an absolute path")
+        if not math.isfinite(timeout) or not 0 < timeout <= 180:
+            raise ValueError("Invalid worker deadline")
+        if not math.isfinite(grace) or not 0 <= grace <= 5:
+            raise ValueError("Invalid termination grace")
+        if type(max_bytes) is not int or not 4 <= max_bytes <= MAX_IMAGE:
+            raise ValueError("Invalid worker output limit")
+        self.command = tuple(command)
+        self.timeout = timeout
+        self.grace = grace
+        self.max_bytes = max_bytes
+        self._lock = threading.Lock()
+        self._uncertain = threading.Event()
+
+    @property
+    def requires_recovery(self):
+        return self._uncertain.is_set()
+
+    @staticmethod
+    def _signal_group(process, sig):
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            pass
+
+    def _stop(self, process):
+        # The child has its own process group. Never signal CUPS or the parent.
+        self._signal_group(process, signal.SIGTERM)
+        try:
+            process.wait(timeout=self.grace)
+        except subprocess.TimeoutExpired:
+            pass
+        # A descendant may still hold the pipe even after the leader exits.
+        self._signal_group(process, signal.SIGKILL)
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired as exc:
+            raise RecoveryRequired("Worker could not be reaped") from exc
+
+    def __call__(self, cancel):
+        if not self._lock.acquire(blocking=False):
+            raise WorkerError("Scanner process already active")
+        process = None
+        try:
+            if self.requires_recovery:
+                raise RecoveryRequired("Previous scanner session is uncertain")
+            if cancel.is_set():
+                raise WorkerError("Cancelled before process start")
+            deadline = time.monotonic() + self.timeout
+            # Explicitly avoid inheriting service credentials or PYTHONPATH.
+            process = subprocess.Popen(
+                self.command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
+                env={"PATH":"/usr/bin:/bin", "LANG":"C.UTF-8",
+                     "PYTHONDONTWRITEBYTECODE":"1", "PYTHONUNBUFFERED":"1"},
+            )
+            output = bytearray()
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    if cancel.is_set():
+                        raise WorkerError("Scanner process cancelled")
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise WorkerError("Scanner process deadline exceeded")
+                    if not selector.get_map():
+                        if process.poll() is not None:
+                            break
+                        cancel.wait(min(0.05, remaining))
+                        continue
+                    for key, _ in selector.select(min(0.05, remaining)):
+                        chunk = os.read(key.fd, min(65536, self.max_bytes + 1 - len(output)))
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            continue
+                        output.extend(chunk)
+                        if len(output) > self.max_bytes:
+                            raise WorkerError("Scanner process output exceeds limit")
+            if cancel.is_set():
+                raise WorkerError("Scanner process cancelled")
+            if process.returncode != 0:
+                raise WorkerError("Scanner process failed")
+            if not output.startswith(bytes.fromhex("ffd8")) or not output.endswith(bytes.fromhex("ffd9")):
+                raise WorkerError("Scanner process returned invalid JPEG framing")
+            return bytes(output)
+        except BaseException:
+            if process is not None:
+                # A child exit does not prove a physical CHMP session closed.
+                # Fail closed; there is deliberately no automatic reset.
+                self._uncertain.set()
+                self._stop(process)
+            raise
+        finally:
+            if process is not None:
+                process.stdout.close()
+            self._lock.release()

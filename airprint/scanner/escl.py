@@ -111,9 +111,9 @@ def validate_settings(payload, profile):
 class EsclService:
     """Experimental single-worker service with cooperative cancellation.
 
-    The synthetic capture callback accepts a threading.Event. It must return
-    promptly when cancelled. Real hardware still requires a hard-deadline
-    process worker; a Python thread cannot safely kill a blocked driver.
+    The callback accepts a threading.Event. A ProcessCapture adapter can
+    enforce a subprocess deadline and latch uncertain device ownership.
+    Real hardware is not wired in.
     """
 
     def __init__(self, capture, *, profile=Profile(), clock=time.monotonic):
@@ -176,9 +176,11 @@ class EsclService:
                 root = ET.Element(tag(SCAN,"ScannerStatus"))
                 add(root,PWG,"Version","2.0")
                 busy = self.job and self.job["state"] in {"capturing","cancelling","ready"}
-                add(root,PWG,"State","Processing" if busy else "Idle")
+                add(root,PWG,"State","Stopped" if getattr(self.capture,"requires_recovery",False) else "Processing" if busy else "Idle")
                 return Reply(200,xml(root),"text/xml; charset=utf-8")
             if method == "POST" and path == ROOT + "/ScanJobs":
+                if getattr(self.capture,"requires_recovery",False):
+                    return Reply(503)
                 try:
                     validate_settings(body,self.profile)
                 except (ValueError, ET.ParseError):
