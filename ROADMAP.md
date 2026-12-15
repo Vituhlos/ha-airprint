@@ -19,6 +19,8 @@
 - [x] Add a cooperative asynchronous virtual scan worker with cancellation and concurrent HTTP tests.
 - [x] Add an experimental subprocess worker boundary, deadline, and in-memory recovery latch (virtual tests).
 - [x] Add an optional persistent per-device ownership journal and restart regression tests.
+- [x] Add bounded JPEG/PNG/PDF conversion and multi-page PDF export with virtual format tests.
+- [ ] Add manual multi-page collection UI; validate format negotiation with native clients.
 - [ ] Configure production durable storage, verified hardware recovery and least-privilege execution.
 - [ ] Connect the experimental scan sequence to a bounded real CHMP transport after verifying capability/session responses on hardware.
 - [ ] Verify CHMP read-only capabilities and controlled physical scan on MG3000.

@@ -34,6 +34,7 @@ RUN echo "apt refresh: ${APT_REFRESH:-none}" \
       jq \
       iputils-ping \
       python3 \
+      python3-pil \
       snmp \
  && apt-get install -y --no-install-recommends \
       printer-driver-all \

@@ -82,3 +82,19 @@ No automatic unlock, recovery endpoint or physical recovery command exists
 yet. A storage failure may prevent durable writes; recovery must be verified
 against the device before any manual clearing. Hardware scanning remains
 disabled.
+
+## Bounded image export
+The optional virtual eSCL profile now supports JPEG, PNG and single-page PDF.
+The default profile remains JPEG-only. The add-on includes Debian's
+python3-pil package for decoding and encoding. The separate export_pages
+helper accepts explicitly acquired JPEG pages and can produce a multi-page
+PDF in memory. It limits input and output to 32 MiB, total decoded pixels
+to 40 million, and the number of pages to 20. Source EXIF and other image
+metadata are stripped on export. JPEG passthrough in the existing eSCL
+profile is unchanged and does not provide that metadata-stripping guarantee.
+The format smoke suite validates real image decoding, PDF page count,
+metadata removal, invalid input and eSCL format selection. Ghostscript
+independent validation runs when available in the add-on image.
+Multi-page export does not imply a scanner feeder or automatic consecutive
+physical scans. The GUI workflow for collecting pages manually, hardware
+capability negotiation, and native client compatibility remain pending.

@@ -40,6 +40,7 @@ class Profile:
     height: int = 128
     dpi: int = 300
     model: str = "PBAS Virtual Scanner"
+    formats: tuple = ("image/jpeg",)
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,9 @@ def capabilities(profile):
         add(caps, SCAN, name, value)
     setting = add(add(caps, SCAN, "SettingProfiles"), SCAN, "SettingProfile")
     add(add(setting, SCAN, "ColorModes"), SCAN, "ColorMode", "RGB24")
-    add(add(setting, SCAN, "DocumentFormats"), PWG, "DocumentFormat", "image/jpeg")
+    formats = add(setting, SCAN, "DocumentFormats")
+    for content_type in profile.formats:
+        add(formats, PWG, "DocumentFormat", content_type)
     resolution = add(add(add(setting, SCAN, "SupportedResolutions"), SCAN, "DiscreteResolutions"),
                      SCAN, "DiscreteResolution")
     add(resolution, SCAN, "XResolution", profile.dpi)
@@ -83,17 +86,22 @@ def validate_settings(payload, profile):
         raise ValueError("Invalid root")
     permitted = {
         tag(PWG,"Version"):"2.0", tag(PWG,"InputSource"):"Platen",
-        tag(SCAN,"ColorMode"):"RGB24", tag(PWG,"DocumentFormat"):"image/jpeg",
-        tag(SCAN,"DocumentFormatExt"):"image/jpeg",
+        tag(SCAN,"ColorMode"):"RGB24",
         tag(SCAN,"XResolution"):str(profile.dpi), tag(SCAN,"YResolution"):str(profile.dpi),
     }
     regions_tag = tag(PWG,"ScanRegions")
     seen = set()
+    requested_formats = set()
     for child in root:
         if child.tag in seen:
             raise ValueError("Duplicate setting")
         seen.add(child.tag)
-        if child.tag == regions_tag:
+        if child.tag in (tag(PWG,"DocumentFormat"),tag(SCAN,"DocumentFormatExt")):
+            value = (child.text or "").strip()
+            if len(child) or value not in profile.formats:
+                raise ValueError("Unsupported document format")
+            requested_formats.add(value)
+        elif child.tag == regions_tag:
             if len(child) != 1 or child[0].tag != tag(PWG,"ScanRegion"):
                 raise ValueError("Only one full region is supported")
             expected = {tag(PWG,k):str(v) for k,v in (
@@ -106,6 +114,9 @@ def validate_settings(payload, profile):
                 region_seen.add(item.tag)
         elif child.tag not in permitted or len(child) or (child.text or "").strip() != permitted[child.tag]:
             raise ValueError("Unsupported scan setting")
+    if len(requested_formats) > 1:
+        raise ValueError("Conflicting document formats")
+    return next(iter(requested_formats), profile.formats[0])
 
 
 class EsclService:
@@ -134,6 +145,9 @@ class EsclService:
                     or not image.startswith(bytes.fromhex("ffd8"))
                     or not image.endswith(bytes.fromhex("ffd9"))):
                 image = None
+            if image is not None and job["format"] != "image/jpeg":
+                from .formats import export_pages
+                image = export_pages([image],job["format"],dpi=self.profile.dpi)
         except Exception:
             image = None
         with self.lock:
@@ -182,14 +196,15 @@ class EsclService:
                 if getattr(self.capture,"requires_recovery",False):
                     return Reply(503)
                 try:
-                    validate_settings(body,self.profile)
+                    content_type = validate_settings(body,self.profile)
                 except (ValueError, ET.ParseError):
                     return Reply(400)
                 if self.job and (not self.job["done"].is_set() or self.job["state"] == "ready"):
                     return Reply(503,retry_after=1)
                 ident = uuid.uuid4().hex
                 job = {"id":ident,"state":"capturing","expires":self.clock()+JOB_TTL,
-                       "cancel":threading.Event(),"done":threading.Event(),"image":None}
+                       "cancel":threading.Event(),"done":threading.Event(),"image":None,
+                       "format":content_type}
                 self.job = job
                 try:
                     threading.Thread(target=self._capture,args=(job,),daemon=True,
@@ -221,5 +236,5 @@ class EsclService:
                 image = job["image"]
                 job["image"] = None
                 job["state"] = "delivered"
-                return Reply(200,image,"image/jpeg")
+                return Reply(200,image,job["format"])
             return Reply(405)

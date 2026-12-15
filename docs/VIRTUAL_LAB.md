@@ -62,3 +62,12 @@ that a new worker rejects a pending marker left by a timed-out worker or
 abruptly exiting owner. Test storage is disposable; no HA data is changed.
 
     python3 -m unittest -v tests.test_recovery tests.worker_smoke
+
+## Image format regression
+The codec smoke tests require Pillow and test actual JPEG/PNG decoding,
+a three-page PDF, source metadata stripping, limits, and eSCL content-type
+selection. They run in the actual add-on build on both architectures;
+Ghostscript validates the PDF when available. They are separate from HA's
+integration tests to avoid adding Pillow as an integration dependency.
+
+    python3 -m unittest -v tests.formats_smoke
